@@ -1,4 +1,3 @@
-
 name: galonku_mobile
 description: Aplikasi mobile GalonKu - Layanan pemesanan air galon.
 publish_to: 'none'
@@ -28,3 +27,4 @@ flutter:
 
   assets:
     - assets/
+    - assets/images/

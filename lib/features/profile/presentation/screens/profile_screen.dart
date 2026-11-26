@@ -1,6 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../../../core/api/api_config.dart';
+import '../../../../core/api/profile_service.dart';
 import '../../../auth/presentation/screens/login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -17,22 +21,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
 
-  String _displayName = 'Budi Santoso';
+  String _displayName = 'Pengguna GalonKu';
   final String _avatarAssetPath = 'assets/Profile.png';
-  String? _uploadedAvatarPath;
+  Uint8List? _uploadedAvatarBytes;
   bool _isPickingPhoto = false;
+  bool _isSaving = false;
 
   final _addresses = [
     {
-      'title': 'Kost Sakura (Kamar 204)',
-      'recipient': 'Budi Santoso • (+62) 812-3456-7890',
-      'detail':
-          'Kost Sakura, Kamar 204, Jl. Kemang Timur No. 12, Jakarta Selatan, DKI Jakarta',
+      'title': 'Alamat Utama',
+      'recipient': 'Pengguna GalonKu • -',
+      'detail': 'Belum ada alamat tersimpan',
       'isPrimary': 'true',
     },
     {
       'title': 'Rumah Keluarga',
-      'recipient': 'Rosi • (+62) 812-3456-7890',
+      'recipient': 'Pengguna GalonKu • -',
       'detail':
           'Jl. Soekarno Hatta No. 45, Lowokwaru, Kota Malang, Jawa Timur',
       'isPrimary': 'false',
@@ -44,8 +48,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: 'Rosi');
-    _phoneController = TextEditingController(text: '+62 812-3456-7890');
+    _nameController = TextEditingController();
+    _phoneController = TextEditingController();
+    _loadUserProfile();
   }
 
   @override
@@ -53,6 +58,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadUserProfile() async {
+    final res = await ProfileService.getProfile();
+    if (!mounted) return;
+    final userData = Map<String, dynamic>.from(res['data'] ?? {});
+
+    final loadedName = userData['name']?.toString() ?? '';
+    final loadedPhone = userData['phone']?.toString() ?? '';
+    final loadedAddress = userData['address']?.toString() ?? '';
+
+    setState(() {
+      if (loadedName.isNotEmpty) {
+        _displayName = loadedName;
+        _nameController.text = loadedName;
+      }
+      if (loadedPhone.isNotEmpty) {
+        _phoneController.text = loadedPhone;
+      }
+      final primaryIndex =
+          _addresses.indexWhere((item) => item['isPrimary'] == 'true');
+      if (primaryIndex != -1) {
+        _addresses[primaryIndex]['recipient'] =
+            '${loadedName.isNotEmpty ? loadedName : _displayName} • ${loadedPhone.isNotEmpty ? loadedPhone : '-'}';
+        if (loadedAddress.isNotEmpty) {
+          _addresses[primaryIndex]['detail'] = loadedAddress;
+        }
+      }
+    });
   }
 
   void _showNotification(String message, {bool isError = false}) {
@@ -76,9 +110,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildAvatarContent() {
-    if (_uploadedAvatarPath != null && _uploadedAvatarPath!.isNotEmpty) {
-      return Image.file(
-        File(_uploadedAvatarPath!),
+    if (_uploadedAvatarBytes != null && _uploadedAvatarBytes!.isNotEmpty) {
+      return Image.memory(
+        _uploadedAvatarBytes!,
         width: 100,
         height: 100,
         fit: BoxFit.cover,
@@ -116,10 +150,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       if (!mounted) return;
       if (pickedFiles.isNotEmpty) {
-        final String? path = pickedFiles.first.path;
-        if (path != null && path.isNotEmpty) {
+        final PlatformFile file = pickedFiles.first;
+        Uint8List? fileBytes;
+
+        try {
+          fileBytes = await file.xFile.readAsBytes();
+        } catch (_) {
+          if (!kIsWeb && file.path != null && file.path!.isNotEmpty) {
+            fileBytes = await File(file.path!).readAsBytes();
+          }
+        }
+
+        if (!mounted) return;
+        if (fileBytes != null && fileBytes.isNotEmpty) {
           setState(() {
-            _uploadedAvatarPath = path;
+            _uploadedAvatarBytes = fileBytes;
           });
           _showNotification('Foto profil berhasil dipilih dari perangkat!');
         } else {
@@ -195,7 +240,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   await _pickPhotoFromDevice();
                 },
               ),
-              if (_uploadedAvatarPath != null)
+              if (_uploadedAvatarBytes != null)
                 ListTile(
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -214,7 +259,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onTap: () {
                     Navigator.pop(sheetContext);
                     setState(() {
-                      _uploadedAvatarPath = null;
+                      _uploadedAvatarBytes = null;
                     });
                     _showNotification('Foto profil dikembalikan ke awal');
                   },
@@ -226,7 +271,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _saveProfile() {
+  Future<void> _saveProfile() async {
+    if (_isSaving) return;
     FocusScope.of(context).unfocus();
     final newName = _nameController.text.trim();
     final newPhone = _phoneController.text.trim();
@@ -240,16 +286,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
+    setState(() => _isSaving = true);
+
+    final activeAddrDetail = _activeAddress['detail'] ?? '';
+    final res = await ProfileService.updateProfile(
+      name: newName,
+      phone: newPhone,
+      address: activeAddrDetail,
+    );
+
+    if (!mounted) return;
     setState(() {
-      _displayName = newName;
-      final primaryIndex =
-          _addresses.indexWhere((item) => item['isPrimary'] == 'true');
-      if (primaryIndex != -1) {
-        _addresses[primaryIndex]['recipient'] = '$newName • $newPhone';
+      _isSaving = false;
+      if (res['success'] == true) {
+        _displayName = newName;
+        final primaryIndex =
+            _addresses.indexWhere((item) => item['isPrimary'] == 'true');
+        if (primaryIndex != -1) {
+          _addresses[primaryIndex]['recipient'] = '$newName • $newPhone';
+        }
       }
     });
 
-    _showNotification('Perubahan profil berhasil disimpan!');
+    _showNotification(
+      res['message']?.toString() ?? 'Perubahan profil berhasil disimpan!',
+      isError: res['success'] != true,
+    );
   }
 
   Future<void> _editAddressDialog({
@@ -344,6 +406,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           existing['detail'] = detailCtrl.text.trim();
         }
       });
+
+      await ProfileService.updateProfile(
+        name: _nameController.text.trim().isNotEmpty
+            ? _nameController.text.trim()
+            : _displayName,
+        phone: _phoneController.text.trim(),
+        address: _activeAddress['detail'] ?? '',
+      );
+
       _showNotification(
         isNew ? 'Alamat baru ditambahkan' : 'Alamat berhasil diperbarui',
       );
@@ -447,7 +518,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                           ),
                         ),
-                        onTap: () {
+                        onTap: () async {
                           setState(() {
                             for (final item in _addresses) {
                               item['isPrimary'] = 'false';
@@ -456,6 +527,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           });
                           setSheetState(() {});
                           Navigator.pop(sheetContext);
+
+                          await ProfileService.updateProfile(
+                            name: _nameController.text.trim().isNotEmpty
+                                ? _nameController.text.trim()
+                                : _displayName,
+                            phone: _phoneController.text.trim(),
+                            address: addr['detail'] ?? '',
+                          );
+
                           _showNotification(
                             'Alamat utama diubah ke ${addr['title']}',
                           );
@@ -489,8 +569,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              onPressed: () {
+              onPressed: () async {
                 Navigator.of(ctx).pop();
+                await ApiConfig.clearSession();
+                if (!context.mounted) return;
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute<void>(
                     builder: (_) => const LoginScreen(),
@@ -821,7 +903,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: _saveProfile,
+                        onPressed: _isSaving ? null : _saveProfile,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryBlue,
                           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -830,9 +912,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           elevation: 0,
                         ),
-                        child: const Text(
-                          'SIMPAN PERUBAHAN',
-                          style: TextStyle(
+                        child: Text(
+                          _isSaving ? 'MENYIMPAN...' : 'SIMPAN PERUBAHAN',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,

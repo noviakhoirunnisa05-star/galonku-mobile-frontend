@@ -169,7 +169,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     child: ClipOval(
                       child: Image.asset(
-                        'assets/login-galonku.png',
+                        'assets/images/login-galonku.png',
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => const Icon(
                           Icons.two_wheeler_outlined,

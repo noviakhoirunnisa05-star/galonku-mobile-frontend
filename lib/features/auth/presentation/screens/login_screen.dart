@@ -142,7 +142,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               child: ClipOval(
                                 child: Image.asset(
-                                  'assets/login-galonku.png',
+                                  'assets/images/login-galonku.png',
                                   fit: BoxFit.cover,
                                   errorBuilder: (
                                     BuildContext context,

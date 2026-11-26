@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/api/cart_service.dart';
+import '../../../../core/api/order_service.dart';
+import '../../../../core/api/profile_service.dart';
 
 class CartItem {
   final String id;
@@ -41,31 +44,107 @@ class _CartScreenState extends State<CartScreen> {
   static const Color lightBgColor = Color(0xFFF8FAFF);
 
   DeliveryMethodType _deliveryMethod = DeliveryMethodType.dropOff;
-  String _addressTitle = 'Kost Sakura, Kamar 204';
-  String _addressDetail = 'Jl. Melati No. 12, Kebayoran Baru, Jakarta Selatan';
+  String _addressTitle = 'Alamat Utama';
+  String _addressDetail = 'Memuat alamat pengantaran...';
 
-  final List<CartItem> _cartItems = [
-    CartItem(
-      id: '1',
-      title: 'Aqua Galon Isi Ulang 19L',
-      subtitle: 'Refill / Tukar Galon Kosong',
-      unitPrice: 20000,
-      imagePath: 'assets/Aqua.png',
-      badgeText: '19L',
-      quantity: 2,
-      isSelected: true,
-    ),
-    CartItem(
-      id: '2',
-      title: 'Le Minerale 15L',
-      subtitle: 'Galon Sekali Pakai (Tanpa Tukar)',
-      unitPrice: 22000,
-      imagePath: 'assets/leminerale.png',
-      badgeText: '15L',
-      quantity: 1,
-      isSelected: true,
-    ),
-  ];
+  List<CartItem> _cartItems = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _initCartAndAddress();
+  }
+
+  String _resolveAssetImage(String? rawPath, {bool isLeMinerale = false}) {
+    if (isLeMinerale) return 'assets/images/leminerale.png';
+    if (rawPath == null || rawPath.isEmpty) return 'assets/images/Aqua.png';
+    if (rawPath.startsWith('assets/images/')) return rawPath;
+    if (rawPath.startsWith('assets/')) {
+      return rawPath.replaceFirst('assets/', 'assets/images/');
+    }
+    return 'assets/images/$rawPath';
+  }
+
+  Future<void> _initCartAndAddress() async {
+    final profileRes = await ProfileService.getProfile();
+    final cartRes = await CartService.getCart();
+    if (!mounted) return;
+
+    final userData = Map<String, dynamic>.from(profileRes['data'] ?? {});
+    final loadedName = userData['name']?.toString() ?? 'Alamat Utama';
+    final loadedAddress = userData['address']?.toString() ?? '';
+
+    final rawItems = (cartRes['items'] as List?) ?? [];
+    List<CartItem> loadedItems = rawItems.map((raw) {
+      final map = Map<String, dynamic>.from(raw as Map);
+      final titleStr =
+          map['name']?.toString() ?? map['title']?.toString() ?? 'Galon Air';
+      final isLeMinerale = titleStr.toLowerCase().contains('minerale') ||
+          (map['productId']?.toString() ?? '').toLowerCase().contains('minerale');
+      return CartItem(
+        id: map['id']?.toString() ??
+            DateTime.now().millisecondsSinceEpoch.toString(),
+        title: titleStr,
+        subtitle: map['variant']?.toString() ?? 'Refill / Tukar Galon Kosong',
+        unitPrice: int.tryParse(map['price']?.toString() ?? '20000') ?? 20000,
+        imagePath: _resolveAssetImage(
+          map['image']?.toString(),
+          isLeMinerale: isLeMinerale,
+        ),
+        badgeText: map['badge']?.toString() ?? (isLeMinerale ? '15L' : '19L'),
+        quantity: int.tryParse(map['qty']?.toString() ?? '1') ?? 1,
+        isSelected: map['selected'] != false,
+      );
+    }).toList();
+
+    if (loadedItems.isEmpty) {
+      await CartService.addToCart(
+        productId: 'aqua-19l',
+        name: 'Aqua Galon Isi Ulang 19L',
+        price: 20000,
+        qty: 2,
+        image: 'assets/images/Aqua.png',
+        variant: 'Refill / Tukar Galon Kosong',
+      );
+      await CartService.addToCart(
+        productId: 'leminerale-15l',
+        name: 'Le Minerale 15L',
+        price: 22000,
+        qty: 1,
+        image: 'assets/images/leminerale.png',
+        variant: 'Galon Sekali Pakai (Tanpa Tukar)',
+      );
+      final seededRes = await CartService.getCart();
+      final seededRaw = (seededRes['items'] as List?) ?? [];
+      loadedItems = seededRaw.map((raw) {
+        final map = Map<String, dynamic>.from(raw as Map);
+        final isAqua = (map['productId']?.toString() ?? '').contains('aqua');
+        return CartItem(
+          id: map['id']?.toString() ?? '1',
+          title: map['name']?.toString() ?? '',
+          subtitle: map['variant']?.toString() ?? '',
+          unitPrice: int.tryParse(map['price']?.toString() ?? '20000') ?? 20000,
+          imagePath: isAqua
+              ? 'assets/images/Aqua.png'
+              : 'assets/images/leminerale.png',
+          badgeText: isAqua ? '19L' : '15L',
+          quantity: int.tryParse(map['qty']?.toString() ?? '1') ?? 1,
+          isSelected: true,
+        );
+      }).toList();
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _addressTitle = loadedName.isNotEmpty ? loadedName : 'Alamat Utama';
+      _addressDetail = loadedAddress.isNotEmpty
+          ? loadedAddress
+          : 'Jl. Soekarno Hatta No. 45, Lowokwaru, Kota Malang';
+      _cartItems = loadedItems;
+      _isLoading = false;
+    });
+  }
 
   List<CartItem> get _selectedItems =>
       _cartItems.where((e) => e.isSelected).toList();
@@ -108,25 +187,96 @@ class _CartScreenState extends State<CartScreen> {
     });
   }
 
-  void _deleteSelectedItems() {
+  Future<void> _deleteSelectedItems() async {
     if (_selectedItems.isEmpty) {
       _showNotification('Tidak ada produk yang dipilih', isError: true);
       return;
     }
+    final toDelete = List<CartItem>.from(_selectedItems);
     setState(() {
       _cartItems.removeWhere((item) => item.isSelected);
     });
+    for (final item in toDelete) {
+      await CartService.removeItem(item.id);
+    }
     _showNotification('Item berhasil dihapus dari keranjang');
   }
 
-  void _removeItemAt(int index) {
+  Future<void> _removeItemAt(int index) async {
+    final removed = _cartItems[index];
     setState(() {
       _cartItems.removeAt(index);
     });
+    await CartService.removeItem(removed.id);
     _showNotification('Produk berhasil dihapus');
   }
 
-  Future<void> _openDeliveryMethodAndProceed({bool goToCheckoutAfter = false}) async {
+  Future<void> _editAddressDialog() async {
+    final titleCtrl = TextEditingController(text: _addressTitle);
+    final detailCtrl = TextEditingController(text: _addressDetail);
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Ubah Alamat Pengantaran',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nama Penerima / Label',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: detailCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Alamat Lengkap',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: primaryBlue),
+            onPressed: () {
+              if (detailCtrl.text.trim().isEmpty) return;
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Simpan', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (saved == true && mounted) {
+      setState(() {
+        _addressTitle = titleCtrl.text.trim().isNotEmpty
+            ? titleCtrl.text.trim()
+            : _addressTitle;
+        _addressDetail = detailCtrl.text.trim();
+      });
+      _showNotification('Alamat pengantaran diperbarui');
+    }
+
+    titleCtrl.dispose();
+    detailCtrl.dispose();
+  }
+
+  Future<void> _openDeliveryMethodAndProceed(
+      {bool goToCheckoutAfter = false}) async {
     if (_selectedItems.isEmpty) {
       _showNotification('Pilih minimal 1 produk terlebih dahulu', isError: true);
       return;
@@ -153,7 +303,9 @@ class _CartScreenState extends State<CartScreen> {
       setState(() {
         _deliveryMethod = result;
       });
-      _goToCheckout();
+      if (goToCheckoutAfter) {
+        _goToCheckout();
+      }
     } else if (goToCheckoutAfter && mounted) {
       _goToCheckout();
     }
@@ -188,7 +340,11 @@ class _CartScreenState extends State<CartScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            }
+          },
         ),
         centerTitle: true,
         title: const Text(
@@ -207,43 +363,47 @@ class _CartScreenState extends State<CartScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildAddressCard(),
-                    const SizedBox(height: 16),
-                    _buildSelectAllHeader(),
-                    const SizedBox(height: 12),
-                    if (_cartItems.isEmpty)
-                      _buildEmptyCartView()
-                    else
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: _cartItems.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) => _buildCartTile(index),
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.all(16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildAddressCard(),
+                          const SizedBox(height: 16),
+                          _buildSelectAllHeader(),
+                          const SizedBox(height: 12),
+                          if (_cartItems.isEmpty)
+                            _buildEmptyCartView()
+                          else
+                            ListView.separated(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: _cartItems.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) =>
+                                  _buildCartTile(index),
+                            ),
+                          const SizedBox(height: 16),
+                          _buildDeliveryMethodCard(),
+                          const SizedBox(height: 16),
+                          _buildPaymentSummaryCard(),
+                          const SizedBox(height: 16),
+                          _buildQualityBanner(),
+                          const SizedBox(height: 16),
+                        ],
                       ),
-                    const SizedBox(height: 16),
-                    _buildDeliveryMethodCard(),
-                    const SizedBox(height: 16),
-                    _buildPaymentSummaryCard(),
-                    const SizedBox(height: 16),
-                    _buildQualityBanner(),
-                    const SizedBox(height: 16),
-                  ],
-                ),
+                    ),
+                  ),
+                  _buildBottomActionBar(context),
+                ],
               ),
-            ),
-            _buildBottomActionBar(context),
-          ],
-        ),
       ),
     );
   }
@@ -284,7 +444,7 @@ class _CartScreenState extends State<CartScreen> {
                 ],
               ),
               InkWell(
-                onTap: () => _showNotification('Ubah Alamat Pengantaran'),
+                onTap: _editAddressDialog,
                 child: const Text(
                   'Ubah',
                   style: TextStyle(
@@ -327,7 +487,8 @@ class _CartScreenState extends State<CartScreen> {
               child: Checkbox(
                 value: _isAllSelected,
                 activeColor: primaryBlue,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4)),
                 onChanged: _toggleSelectAll,
               ),
             ),
@@ -387,7 +548,8 @@ class _CartScreenState extends State<CartScreen> {
             child: Checkbox(
               value: item.isSelected,
               activeColor: primaryBlue,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4)),
               onChanged: (val) {
                 setState(() {
                   item.isSelected = val ?? false;
@@ -413,7 +575,8 @@ class _CartScreenState extends State<CartScreen> {
                     item.imagePath,
                     fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) {
-                      return const Icon(Icons.water_drop, color: primaryBlue, size: 32);
+                      return const Icon(Icons.water_drop,
+                          color: primaryBlue, size: 32);
                     },
                   ),
                 ),
@@ -422,7 +585,8 @@ class _CartScreenState extends State<CartScreen> {
                 top: 4,
                 left: 4,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   decoration: BoxDecoration(
                     color: primaryBlue,
                     borderRadius: BorderRadius.circular(4),
@@ -461,7 +625,8 @@ class _CartScreenState extends State<CartScreen> {
                     ),
                     InkWell(
                       onTap: () => _removeItemAt(index),
-                      child: Icon(Icons.close, size: 18, color: Colors.grey.shade400),
+                      child: Icon(Icons.close,
+                          size: 18, color: Colors.grey.shade400),
                     ),
                   ],
                 ),
@@ -488,7 +653,8 @@ class _CartScreenState extends State<CartScreen> {
                         ),
                         Text(
                           'Rp ${_formatRupiah(item.unitPrice)} / galon',
-                          style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                          style: TextStyle(
+                              fontSize: 10, color: Colors.grey.shade500),
                         ),
                       ],
                     ),
@@ -500,14 +666,18 @@ class _CartScreenState extends State<CartScreen> {
                       child: Row(
                         children: [
                           InkWell(
-                            onTap: () {
-                              setState(() {
-                                if (item.quantity > 1) {
+                            onTap: () async {
+                              if (item.quantity > 1) {
+                                setState(() {
                                   item.quantity--;
-                                } else {
-                                  _removeItemAt(index);
-                                }
-                              });
+                                });
+                                await CartService.updateQty(
+                                  itemId: item.id,
+                                  qty: item.quantity,
+                                );
+                              } else {
+                                await _removeItemAt(index);
+                              }
                             },
                             child: Container(
                               width: 28,
@@ -517,7 +687,8 @@ class _CartScreenState extends State<CartScreen> {
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(color: Colors.grey.shade300),
                               ),
-                              child: const Icon(Icons.remove, size: 14, color: Colors.black54),
+                              child: const Icon(Icons.remove,
+                                  size: 14, color: Colors.black54),
                             ),
                           ),
                           Padding(
@@ -531,10 +702,14 @@ class _CartScreenState extends State<CartScreen> {
                             ),
                           ),
                           InkWell(
-                            onTap: () {
+                            onTap: () async {
                               setState(() {
                                 item.quantity++;
                               });
+                              await CartService.updateQty(
+                                itemId: item.id,
+                                qty: item.quantity,
+                              );
                             },
                             child: Container(
                               width: 28,
@@ -543,7 +718,8 @@ class _CartScreenState extends State<CartScreen> {
                                 color: primaryBlue,
                                 borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Icon(Icons.add, size: 14, color: Colors.white),
+                              child: const Icon(Icons.add,
+                                  size: 14, color: Colors.white),
                             ),
                           ),
                         ],
@@ -581,7 +757,8 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.local_shipping_outlined, color: primaryBlue, size: 18),
+                  Icon(Icons.local_shipping_outlined,
+                      color: primaryBlue, size: 18),
                   SizedBox(width: 6),
                   Text(
                     'METODE PENGIRIMAN',
@@ -595,7 +772,8 @@ class _CartScreenState extends State<CartScreen> {
                 ],
               ),
               InkWell(
-                onTap: () => _openDeliveryMethodAndProceed(goToCheckoutAfter: false),
+                onTap: () =>
+                    _openDeliveryMethodAndProceed(goToCheckoutAfter: false),
                 child: const Text(
                   'Ubah>',
                   style: TextStyle(
@@ -796,11 +974,13 @@ class _CartScreenState extends State<CartScreen> {
       child: Center(
         child: Column(
           children: [
-            Icon(Icons.shopping_cart_outlined, size: 64, color: Colors.grey.shade300),
+            Icon(Icons.shopping_cart_outlined,
+                size: 64, color: Colors.grey.shade300),
             const SizedBox(height: 12),
             Text(
               'Keranjang Belanjaan Kosong',
-              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey.shade600),
+              style: TextStyle(
+                  fontWeight: FontWeight.bold, color: Colors.grey.shade600),
             ),
           ],
         ),
@@ -881,7 +1061,8 @@ class _DeliveryMethodScreenState extends State<DeliveryMethodScreen> {
                     const SizedBox(height: 4),
                     Text(
                       'Tentukan cara pengantaran atau pengambilan galon air segar Anda sesuai preferensi.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      style:
+                          TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
                     const SizedBox(height: 16),
                     _buildOptionTile(
@@ -953,7 +1134,8 @@ class _DeliveryMethodScreenState extends State<DeliveryMethodScreen> {
                     children: [
                       Text(
                         'Metode Terpilih:',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.grey.shade600),
                       ),
                       Text(
                         selectedLabel,
@@ -1114,6 +1296,7 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   static const Color primaryBlue = Color(0xFF0061D5);
   String _selectedPayment = 'QRIS';
+  bool _isSubmitting = false;
 
   int get _subtotal =>
       widget.items.fold(0, (sum, item) => sum + item.totalPrice);
@@ -1236,21 +1419,35 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         const SizedBox(height: 8),
                         ...['QRIS', 'GoPay', 'BCA Virtual Account', 'COD Kurir']
                             .map(
-                          (method) => RadioListTile<String>(
-                            contentPadding: EdgeInsets.zero,
-                            value: method,
-                            groupValue: _selectedPayment,
-                            activeColor: primaryBlue,
-                            title: Text(
-                              method,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() => _selectedPayment = val);
-                              }
-                            },
-                          ),
+                          (method) {
+                            final isSelected = _selectedPayment == method;
+                            return InkWell(
+                              onTap: () =>
+                                  setState(() => _selectedPayment = method),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      isSelected
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_off,
+                                      color: isSelected
+                                          ? primaryBlue
+                                          : Colors.grey,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      method,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -1263,7 +1460,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         const SizedBox(height: 6),
                         _rowPrice('Biaya Pengiriman', widget.deliveryFee),
                         const Divider(height: 18),
-                        _rowPrice('Total Pembayaran', _grandTotal, isBold: true),
+                        _rowPrice('Total Pembayaran', _grandTotal,
+                            isBold: true),
                       ],
                     ),
                   ),
@@ -1295,17 +1493,49 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ],
                   ),
                   ElevatedButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Pesanan dibuat ($methodLabel • $_selectedPayment)',
-                          ),
-                          backgroundColor: primaryBlue,
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
+                    onPressed: _isSubmitting
+                        ? null
+                        : () async {
+                            setState(() => _isSubmitting = true);
+                            final itemMaps = widget.items
+                                .map((e) => {
+                                      'id': e.id,
+                                      'title': e.title,
+                                      'qty': e.quantity,
+                                      'unit_price': e.unitPrice,
+                                      'total_price': e.totalPrice,
+                                    })
+                                .toList();
+
+                            final res = await OrderService.createOrder(
+                              items: itemMaps,
+                              deliveryMethod: methodLabel,
+                              deliveryFee: widget.deliveryFee,
+                              paymentMethod: _selectedPayment,
+                              addressTitle: widget.addressTitle,
+                              addressDetail: widget.addressDetail,
+                              subtotal: _subtotal,
+                              totalAmount: _grandTotal,
+                            );
+
+                            for (final item in widget.items) {
+                              await CartService.removeItem(item.id);
+                            }
+
+                            if (!context.mounted) return;
+                            setState(() => _isSubmitting = false);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '${res['message']} ($methodLabel • $_selectedPayment)',
+                                ),
+                                backgroundColor: primaryBlue,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            Navigator.popUntil(
+                                context, (route) => route.isFirst);
+                          },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryBlue,
                       padding: const EdgeInsets.symmetric(
@@ -1316,9 +1546,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text(
-                      'Buat Pesanan →',
-                      style: TextStyle(
+                    child: Text(
+                      _isSubmitting ? 'Memproses...' : 'Buat Pesanan →',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1370,7 +1600,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
 String _formatRupiah(int amount) {
   return amount.toString().replaceAllMapped(
-    RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-    (Match m) => '${m[1]}.',
-  );
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+        (Match m) => '${m[1]}.',
+      );
 }
