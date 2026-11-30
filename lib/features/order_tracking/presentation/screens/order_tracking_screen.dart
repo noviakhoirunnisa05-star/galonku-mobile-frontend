@@ -1,8 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import '../../../../core/api/tracking_service.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   const OrderTrackingScreen({super.key});
@@ -17,8 +16,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   static const Color pageBackground = Color(0xFFF5F6FC);
   static const Color darkText = Color(0xFF172337);
   static const Color secondaryText = Color(0xFF596273);
-
-  static const String baseUrl = 'http://localhost:5001/api';
 
   static const double _depotLat = -6.2350;
   static const double _depotLng = 106.7985;
@@ -108,45 +105,42 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
   Future<void> _fetchTrackingFromBackend() async {
     try {
-      final response = await http
-          .get(Uri.parse('$baseUrl/orders/$_orderId/tracking'))
-          .timeout(const Duration(seconds: 3));
-
+      final data = await TrackingService.getOrderTracking(_orderId);
       if (!mounted) return;
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        final data = decoded is Map<String, dynamic>
-            ? (decoded['data'] ?? decoded)
-            : null;
 
-        if (data is Map<String, dynamic>) {
-          setState(() {
-            if (data['progress'] != null) {
-              _courierProgress =
-                  (double.tryParse(data['progress'].toString()) ??
-                          _courierProgress)
-                      .clamp(0.0, 1.0);
-            }
-            if (data['statusStep'] != null) {
-              _currentStatusStep =
-                  int.tryParse(data['statusStep'].toString()) ??
-                      _currentStatusStep;
-            }
-          });
-          return;
-        }
+      if (data is Map) {
+        setState(() {
+          if (data['progress'] != null) {
+            _courierProgress =
+                (double.tryParse(data['progress'].toString()) ??
+                        _courierProgress)
+                    .clamp(0.0, 1.0);
+          }
+          if (data['statusStep'] != null) {
+            _currentStatusStep =
+                int.tryParse(data['statusStep'].toString()) ??
+                    _currentStatusStep;
+          }
+          if (data['instruction'] != null &&
+              data['instruction'].toString().isNotEmpty) {
+            _deliveryInstruction = data['instruction'].toString();
+          }
+        });
+        return;
       }
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        if (_courierProgress < 1.0) {
-          _courierProgress = (_courierProgress + 0.11).clamp(0.0, 1.0);
-          if (_courierProgress >= 1.0) {
-            _currentStatusStep = 3;
-          }
-        }
-      });
+      // Fallback simulasi lokal jika server offline atau orderId belum ada di DB
     }
+
+    if (!mounted) return;
+    setState(() {
+      if (_courierProgress < 1.0) {
+        _courierProgress = (_courierProgress + 0.11).clamp(0.0, 1.0);
+        if (_courierProgress >= 1.0) {
+          _currentStatusStep = 3;
+        }
+      }
+    });
   }
 
   String _formatPrice(int price) {
@@ -228,11 +222,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               if (updated.isNotEmpty) {
                 setState(() => _deliveryInstruction = updated);
                 try {
-                  await http.patch(
-                    Uri.parse('$baseUrl/orders/$_orderId/instruction'),
-                    headers: {'Content-Type': 'application/json'},
-                    body: jsonEncode({'instruction': updated}),
-                  );
+                  await TrackingService.updateInstruction(_orderId, updated);
                 } catch (_) {}
               }
               if (ctx.mounted) Navigator.pop(ctx);
@@ -509,7 +499,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
               ),
             ),
-
             Positioned(
               top: 12,
               left: 12,
@@ -547,7 +536,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
               ),
             ),
-
             Positioned(
               top: 12,
               right: 12,
@@ -577,7 +565,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
               ),
             ),
-
             Positioned(
               bottom: 12,
               left: 12,
@@ -629,7 +616,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
               ),
             ),
-
             Positioned(
               bottom: 12,
               right: 12,
@@ -959,8 +945,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             stepIndex: 2,
             icon: Icons.two_wheeler,
             title: 'Kurir Dalam Perjalanan',
-            subtitle:
-                'Pak Budi membawa galon ($_remainingDistanceKm km lagi)',
+            subtitle: 'Pak Budi membawa galon ($_remainingDistanceKm km lagi)',
             timeText: '10:32 WIB',
             highlightTime: true,
           ),
