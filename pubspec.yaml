@@ -1,5 +1,16 @@
+ Fira
 name: galonku_mobile
 description: Aplikasi mobile GalonKu - Layanan pemesanan air galon.
+
+ laudy
+name: galonku_mobile_frontend
+description: "Aplikasi Mobile GalonKu"
+
+
+name: galonku_mobile
+description: Aplikasi mobile GalonKu - Layanan pemesanan air galon.
+ main
+ main
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -10,21 +21,51 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+ Fira
 
   cupertino_icons: ^1.0.8
   http: ^1.6.0
   file_picker: ^13.4.1
   shared_preferences: ^2.5.6
 
+ laudy
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+ main
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+ Fira
+
+  flutter_lints: ^5.0.0
+
+  flutter_lints: ^6.0.0
+
+ main
+
+
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+  shared_preferences: ^2.5.6
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
   flutter_lints: ^5.0.0
-
+ main
 flutter:
   uses-material-design: true
 
   assets:
+ Fira
     - assets/
     - assets/images/
+
+ laudy
+    - assets/
+    - assets/images/
+
+    - assets/images/
+ main
+ main
