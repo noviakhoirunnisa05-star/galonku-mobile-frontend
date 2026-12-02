@@ -7,7 +7,6 @@ import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'features/product/presentation/screens/product_list_screen.dart';
 import 'features/cart/presentation/screens/cart_screen.dart';
 import 'features/checkout/presentation/screens/checkout_screen.dart';
-import 'features/delivery/presentation/screens/delivery_method_screen.dart';
 import 'features/payment/presentation/screens/qris_payment_screen.dart';
 import 'features/order_tracking/presentation/screens/order_tracking_screen.dart';
 import 'features/history/presentation/screens/order_history_screen.dart';
@@ -43,8 +42,6 @@ class MyApp extends StatelessWidget {
         '/products': (context) => const ProductListScreen(),
         '/cart': (context) => const CartScreen(),
         '/checkout': (context) => const CheckoutScreen(),
-        '/delivery': (context) => const DeliveryMethodScreen(),
-        '/delivery-method': (context) => const DeliveryMethodScreen(),
         '/payment': (context) => const QrisPaymentScreen(),
         '/tracking': (context) => const OrderTrackingScreen(),
         '/history': (context) => const OrderHistoryScreen(),
