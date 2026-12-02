@@ -1,11 +1,5 @@
- laudy
 name: galonku_mobile_frontend
-description: "Aplikasi Mobile GalonKu"
-
-
-name: galonku_mobile
-description: Aplikasi mobile GalonKu - Layanan pemesanan air galon.
- main
+description: "Aplikasi Mobile GalonKu - Layanan pemesanan air galon."
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -16,33 +10,19 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
- laudy
   cupertino_icons: ^1.0.8
   http: ^1.6.0
+  shared_preferences: ^2.5.6
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
 
-
-
-  cupertino_icons: ^1.0.8
-  http: ^1.6.0
-  shared_preferences: ^2.5.6
-dev_dependencies:
-  flutter_test:
-    sdk: flutter
-
-  flutter_lints: ^5.0.0
- main
 flutter:
   uses-material-design: true
 
   assets:
- laudy
     - assets/
     - assets/images/
-
-    - assets/images/
- main
