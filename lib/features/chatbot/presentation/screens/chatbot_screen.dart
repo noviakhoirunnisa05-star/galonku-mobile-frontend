@@ -26,7 +26,7 @@ class ChatbotScreen extends StatefulWidget {
 class _ChatbotScreenState extends State<ChatbotScreen> {
   static const Color primaryBlue = Color(0xFF0061D5);
   static const Color lightBgColor = Color(0xFFF8FAFF);
-  static const String baseUrl = 'http://localhost:5000/api';
+  static const String baseUrl = 'http://localhost:5001/api';
 
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -144,7 +144,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
-        final data = decoded['data'] ?? {};
+        final data = decoded['data'] ?? decoded;
         final String replyText =
             data['reply']?.toString() ?? 'Siap Kak, ada yang bisa dibantu?';
         final Map<String, dynamic>? orderDraft =
@@ -264,12 +264,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               child: SingleChildScrollView(
                 controller: _scrollController,
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Column(
                   children: [
                     Center(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 4),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE8EEF9),
                           borderRadius: BorderRadius.circular(12),
@@ -365,7 +367,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFFDDF5F7),
                         borderRadius: BorderRadius.circular(6),
@@ -441,8 +444,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ],
           Flexible(
             child: Column(
-              crossAxisAlignment:
-                  msg.isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: msg.isUser
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -465,7 +469,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   child: Text(
                     msg.text,
                     style: TextStyle(
-                      color: msg.isUser ? Colors.white : const Color(0xFF2C3E50),
+                      color:
+                          msg.isUser ? Colors.white : const Color(0xFF2C3E50),
                       fontSize: 13,
                       height: 1.4,
                     ),
@@ -481,7 +486,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   children: [
                     Text(
                       msg.time,
-                      style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.grey.shade500),
                     ),
                     if (msg.isUser) ...[
                       const SizedBox(width: 4),
@@ -498,15 +504,21 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   }
 
   Widget _buildDynamicOrderCard(Map<String, dynamic> draft) {
-    final productName = draft['productName']?.toString() ?? 'Aqua Galon Isi Ulang 19L';
+    final productName =
+        draft['productName']?.toString() ?? 'Aqua Galon Isi Ulang 19L';
     final int qty = int.tryParse(draft['quantity'].toString()) ?? 1;
     final int unitPrice = int.tryParse(draft['unitPrice'].toString()) ?? 20000;
-    final int shippingFee = int.tryParse(draft['shippingFee'].toString()) ?? 5000;
+    final int shippingFee =
+        int.tryParse(draft['shippingFee'].toString()) ?? 5000;
     final int subtotal = qty * unitPrice;
-    final int total = int.tryParse(draft['totalPrice'].toString()) ?? (subtotal + shippingFee);
-    final addressTitle = draft['addressTitle']?.toString() ?? 'Kost Sakura, Kamar 204';
-    final addressDetail = draft['addressDetail']?.toString() ?? 'Jl. Cempaka No. 12, Kel. Menteng';
-    final imageAsset = draft['imageAsset']?.toString() ?? 'assets/images/Aqua.png';
+    final int total = int.tryParse(draft['totalPrice'].toString()) ??
+        (subtotal + shippingFee);
+    final addressTitle =
+        draft['addressTitle']?.toString() ?? 'Kost Sakura, Kamar 204';
+    final addressDetail = draft['addressDetail']?.toString() ??
+        'Jl. Cempaka No. 12, Kel. Menteng';
+    final imageAsset =
+        draft['imageAsset']?.toString() ?? 'assets/images/aqua.png';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -581,7 +593,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                       const SizedBox(height: 2),
                       Text(
                         '$qty Galon x ${_formatRupiah(unitPrice)}',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade600),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -610,7 +623,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.location_on_outlined, color: primaryBlue, size: 16),
+                    const Icon(Icons.location_on_outlined,
+                        color: primaryBlue, size: 16),
                     const SizedBox(width: 4),
                     Text(
                       'TUJUAN PENGANTARAN',
@@ -639,7 +653,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                       ),
                       Text(
                         addressDetail,
-                        style: const TextStyle(fontSize: 10, color: Colors.grey),
+                        style:
+                            const TextStyle(fontSize: 10, color: Colors.grey),
                       ),
                     ],
                   ),
@@ -655,7 +670,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         const SizedBox(width: 6),
                         Text(
                           'Ongkir Reguler (≤3 km)',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                          style: TextStyle(
+                              fontSize: 11, color: Colors.grey.shade700),
                         ),
                       ],
                     ),
@@ -707,7 +723,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               onPressed: () {
                 Navigator.pushNamed(context, '/checkout');
               },
-              icon: const Icon(Icons.shopping_cart_outlined, size: 16, color: Colors.white),
+              icon: const Icon(Icons.shopping_cart_outlined,
+                  size: 16, color: Colors.white),
               label: const Text(
                 'Pesan Sekarang',
                 style: TextStyle(
@@ -864,13 +881,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         ),
                         border: InputBorder.none,
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 10),
                       ),
                     ),
                   ),
                   InkWell(
                     onTap: () => _showNotification('Merekam suara...'),
-                    child: Icon(Icons.mic_none, size: 20, color: Colors.grey.shade500),
+                    child: Icon(Icons.mic_none,
+                        size: 20, color: Colors.grey.shade500),
                   ),
                 ],
               ),
