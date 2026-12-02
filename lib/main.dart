@@ -1,4 +1,12 @@
 import 'package:flutter/material.dart';
+ Fira
+import 'features/auth/presentation/screens/login_screen.dart';
+import 'features/auth/presentation/screens/register_screen.dart';
+import 'features/cart/presentation/screens/cart_screen.dart' hide CheckoutScreen;
+import 'features/chatbot/presentation/screens/chatbot_screen.dart';
+import 'features/checkout/presentation/screens/checkout_screen.dart';
+import 'features/profile/presentation/screens/profile_screen.dart';
+
 laudy
 import 'package:galonku_mobile_frontend/features/auth/presentation/screens/register_screen.dart';
 import 'package:galonku_mobile_frontend/features/cart/presentation/screens/cart_screen.dart';
@@ -8,6 +16,7 @@ import 'package:galonku_mobile_frontend/features/dashboard/presentation/screens/
 import 'package:galonku_mobile_frontend/features/delivery/presentation/screens/delivery_method_screen.dart';
 import 'package:galonku_mobile_frontend/features/history/presentation/screens/order_history_screen.dart';
 import 'package:galonku_mobile_frontend/features/profile/presentation/screens/profile_screen.dart';
+ main
 
 
 
@@ -50,6 +59,11 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0061D5)),
         useMaterial3: true,
       ),
+ Fira
+      initialRoute: '/login',
+      routes: {
+        '/login': (context) => const LoginScreen(),
+
       // Sementara untuk mengetes Metode Pengiriman; kembalikan ke DashboardScreen() jika sudah selesai
       home: const DeliveryMethodScreen(),
       routes: {
@@ -81,11 +95,14 @@ class MyApp extends StatelessWidget {
         '/onboarding': (context) => const OnboardingScreen(),
         '/login': (context) => const LoginScreen(),
  main
+ main
         '/register': (context) => const RegisterScreen(),
         '/dashboard': (context) => const DashboardScreen(),
         '/products': (context) => const ProductListScreen(),
         '/cart': (context) => const CartScreen(),
         '/checkout': (context) => const CheckoutScreen(),
+ Fira
+
  laudy
 
        '/delivery': (context) => const DeliveryMethodScreen(),
@@ -94,7 +111,13 @@ class MyApp extends StatelessWidget {
  main
         '/history': (context) => const OrderHistoryScreen(),
         '/profile': (context) => const ProfileScreen(),
+ main
         '/chatbot': (context) => const ChatbotScreen(),
+        '/profile': (context) => const ProfileScreen(),
+        // Fallback sementara jika tombol bottom bar menekan route fitur teman yang belum di-merge
+        '/dashboard': (context) => const CartScreen(),
+        '/products': (context) => const CartScreen(),
+        '/history': (context) => const ProfileScreen(),
       },
     );
   }
