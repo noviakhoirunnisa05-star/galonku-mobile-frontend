@@ -1,3 +1,5 @@
+ Fira
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/material.dart';
  Fira
 import 'features/auth/presentation/screens/login_screen.dart';
@@ -19,26 +21,21 @@ import 'package:galonku_mobile_frontend/features/profile/presentation/screens/pr
  main
 
 
+ main
 
 import 'features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/auth/presentation/screens/register_screen.dart';
-
 import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'features/product/presentation/screens/product_list_screen.dart';
 import 'features/cart/presentation/screens/cart_screen.dart';
-
-
 import 'features/checkout/presentation/screens/checkout_screen.dart';
 import 'features/delivery/presentation/screens/delivery_method_screen.dart';
 import 'features/payment/presentation/screens/qris_payment_screen.dart';
-
-
 import 'features/order_tracking/presentation/screens/order_tracking_screen.dart';
 import 'features/history/presentation/screens/order_history_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/chatbot/presentation/screens/chatbot_screen.dart';
- main
 
 void main() {
   runApp(const MyApp());
@@ -50,6 +47,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+ Fira
  laudy
       debugShowCheckedModeBanner: false,
       title: 'GalonKu',
@@ -73,27 +71,24 @@ class MyApp extends StatelessWidget {
       // ==========================================
       // APP CONFIGURATION
       // ==========================================
+ main
       title: 'GalonKu',
       debugShowCheckedModeBanner: false,
-
-      // ==========================================
-      // THEME
-      // ==========================================
       theme: ThemeData(
+        fontFamily: 'Sans-Serif',
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF0756C9),
           brightness: Brightness.light,
         ),
         useMaterial3: true,
       ),
-
-      // ==========================================
-      // ROUTING ALUR APLIKASI
-      // ==========================================
       initialRoute: '/onboarding',
       routes: {
         '/onboarding': (context) => const OnboardingScreen(),
         '/login': (context) => const LoginScreen(),
+ Fira
+
+ main
  main
  main
         '/register': (context) => const RegisterScreen(),
@@ -102,13 +97,17 @@ class MyApp extends StatelessWidget {
         '/cart': (context) => const CartScreen(),
         '/checkout': (context) => const CheckoutScreen(),
  Fira
+        '/delivery': (context) => const DeliveryMethodScreen(),
+        '/delivery-method': (context) => const DeliveryMethodScreen(),
+
+ Fira
 
  laudy
 
        '/delivery': (context) => const DeliveryMethodScreen(),
+ main
         '/payment': (context) => const QrisPaymentScreen(),
         '/tracking': (context) => const OrderTrackingScreen(),
- main
         '/history': (context) => const OrderHistoryScreen(),
         '/profile': (context) => const ProfileScreen(),
  main

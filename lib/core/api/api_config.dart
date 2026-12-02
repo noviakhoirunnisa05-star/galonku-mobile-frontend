@@ -1,26 +1,68 @@
  Fira
+import 'dart:async';
+
+ Fira
+ main
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiConfig {
   static const String baseUrl = 'http://localhost:5000/api';
 
+ Fira
+  static Map<String, String> headers({String? token}) {
+    return {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
+
+  static Future<String?> getToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('token');
+  }
+
+  static Future<void> saveSession({
+    required String token,
+    required Map<dynamic, dynamic> user,
+
   static Future saveSession({
     required String token,
     required Map user,
+ main
     String? phone,
     String? address,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('token', token);
     await prefs.setString('user', jsonEncode(user));
+ Fira
+    if (phone != null) {
+      await prefs.setString('user_phone', phone);
+    }
+    if (address != null) {
+
     if (phone != null && phone.isNotEmpty) {
       await prefs.setString('user_phone', phone);
     }
     if (address != null && address.isNotEmpty) {
+ main
       await prefs.setString('user_address', address);
     }
   }
+
+ Fira
+  static Future<Map<String, dynamic>?> getUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final userStr = prefs.getString('user');
+    if (userStr == null || userStr.isEmpty) return null;
+    return jsonDecode(userStr) as Map<String, dynamic>;
+  }
+
+  static Future<String?> getPhone() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('user_phone');
 
   static Future getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -78,6 +120,7 @@ class ApiConfig {
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('token');
+ main
   }
 
   static Future<String?> getAddress() async {
@@ -92,6 +135,10 @@ class ApiConfig {
     await prefs.remove('user_phone');
     await prefs.remove('user_address');
   }
+ Fira
+}
+
  main
  main
 }
+ main
