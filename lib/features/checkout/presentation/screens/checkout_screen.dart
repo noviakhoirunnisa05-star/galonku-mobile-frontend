@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/api/order_service.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -12,6 +13,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   static const Color lightBgColor = Color(0xFFF4F7FF);
 
   String _selectedPaymentMethod = 'qris';
+  bool _isSubmitting = false;
 
   final TextEditingController _noteController = TextEditingController(
     text: 'Taruh di depan pintu kamar 204 lantai 2, ketuk 2x jika galon sudah ditaruh.',
@@ -35,6 +37,65 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  Future<void> _submitOrder() async {
+    if (_isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final result = await OrderService.createOrder(
+        items: [
+          {
+            'productId': 1,
+            'name': 'Aqua Galon Isi Ulang 19L',
+            'quantity': 2,
+            'price': 20000,
+          },
+          {
+            'productId': 2,
+            'name': 'Le Minerale 15L',
+            'quantity': 1,
+            'price': 22000,
+          },
+        ],
+        deliveryMethod: 'Kurir GalonKu Reguler',
+        deliveryFee: 5000,
+        paymentMethod: _selectedPaymentMethod,
+        addressTitle: 'Kost Sakura, Kamar 204',
+        addressDetail:
+            'Jl. Melati No. 12, RT 04 / RW 02, Kebayoran Baru, Jakarta Selatan 12160',
+        subtotal: 62000,
+        totalAmount: 68000,
+        notes: _noteController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      if (result['success'] == true) {
+        _showOrderSuccessDialog(
+          statusMessage: result['message']?.toString(),
+        );
+      } else {
+        _showNotification(
+          result['message']?.toString() ?? 'Gagal membuat pesanan',
+          isError: true,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        _showNotification('Terjadi kesalahan saat memproses pesanan', isError: true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -45,7 +106,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
           onPressed: () {
-            _showNotification('Kembali ke Keranjang Belanja');
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              _showNotification('Kembali ke Keranjang Belanja');
+            }
           },
         ),
         centerTitle: true,
@@ -69,7 +134,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Garis motif permen/garis pengiriman di atas
             Container(
               height: 4,
               decoration: const BoxDecoration(
@@ -91,7 +155,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildAddressCard(context),
+                    _buildAddressCard(),
                     const SizedBox(height: 16),
                     _buildOrderItemsCard(),
                     const SizedBox(height: 16),
@@ -105,15 +169,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               ),
             ),
-            _buildBottomActionBar(context),
+            _buildBottomActionBar(),
           ],
         ),
       ),
     );
   }
 
-  // 1. KARTU ALAMAT PENGIRIMAN
-  Widget _buildAddressCard(BuildContext context) {
+  Widget _buildAddressCard() {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -197,7 +260,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
           const SizedBox(height: 12),
           InkWell(
-            onTap: () => _showEditNoteDialog(context),
+            onTap: _showEditNoteDialog,
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -232,7 +295,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  // 2. KARTU BARANG / PRODUK
   Widget _buildOrderItemsCard() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -291,8 +353,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ],
           ),
           const Divider(height: 24),
-
-          // Aqua Galon
           _buildItemTile(
             title: 'Aqua Galon Isi Ulang 19L',
             subtitle: 'Refill / Tukar Galon Kosong',
@@ -302,8 +362,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             fallbackIcon: Icons.water_drop,
           ),
           const SizedBox(height: 12),
-
-          // Le Minerale Galon (assets/images/leminerale.png)
           _buildItemTile(
             title: 'Le Minerale 15L',
             subtitle: 'Galon Sekali Pakai (Tanpa Tukar)',
@@ -417,7 +475,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  // 3. METODE PEMBAYARAN (Disesuaikan Presisi Figma)
   Widget _buildPaymentMethodsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,8 +512,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        
-        // QRIS
         _buildPaymentOptionTile(
           id: 'qris',
           customIconWidget: _buildIconContainer(
@@ -466,8 +521,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           subtitle: 'GoPay, OVO, Dana, BCA, dll • Scan QR Instan',
         ),
         const SizedBox(height: 10),
-
-        // GoPay
         _buildPaymentOptionTile(
           id: 'gopay',
           customIconWidget: _buildIconContainer(
@@ -478,8 +531,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           badgeText: 'Terpilih',
         ),
         const SizedBox(height: 10),
-
-        // BCA Virtual Account (Logo Tulisan BCA seperti di Figma)
         _buildPaymentOptionTile(
           id: 'bca_va',
           customIconWidget: _buildIconContainer(
@@ -496,8 +547,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           subtitle: 'Konfirmasi instan otomatis',
         ),
         const SizedBox(height: 10),
-
-        // Bayar di Tempat / COD (Logo Oranye Tunai seperti di Figma)
         _buildPaymentOptionTile(
           id: 'cod',
           customIconWidget: Container(
@@ -624,7 +673,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  // 4. RINCIAN PEMBAYARAN
   Widget _buildPaymentSummaryCard() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -728,7 +776,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  // BANNER GARANSI
   Widget _buildGuaranteeBanner() {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -756,8 +803,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  // BOTTOM BAR
-  Widget _buildBottomActionBar(BuildContext context) {
+  Widget _buildBottomActionBar() {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
@@ -793,9 +839,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ],
           ),
           ElevatedButton(
-            onPressed: () {
-              _showOrderSuccessDialog(context);
-            },
+            onPressed: _isSubmitting ? null : _submitOrder,
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryBlue,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
@@ -804,27 +848,36 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
               elevation: 0,
             ),
-            child: const Row(
-              children: [
-                Text(
-                  'Buat Pesanan',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+            child: _isSubmitting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Row(
+                    children: [
+                      Text(
+                        'Buat Pesanan',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      SizedBox(width: 6),
+                      Icon(Icons.arrow_forward, color: Colors.white, size: 16),
+                    ],
                   ),
-                ),
-                SizedBox(width: 6),
-                Icon(Icons.arrow_forward, color: Colors.white, size: 16),
-              ],
-            ),
           ),
         ],
       ),
     );
   }
 
-  void _showEditNoteDialog(BuildContext context) {
+  void _showEditNoteDialog() {
     showDialog(
       context: context,
       builder: (ctx) {
@@ -859,7 +912,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  void _showOrderSuccessDialog(BuildContext context) {
+  void _showOrderSuccessDialog({String? statusMessage}) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -884,7 +937,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Kurir GalonKu sedang menyiapkan galon pesananmu ke Kost Sakura.',
+                statusMessage ??
+                    'Kurir GalonKu sedang menyiapkan galon pesananmu ke Kost Sakura.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
               ),
@@ -898,9 +952,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ),
                   onPressed: () {
                     Navigator.pop(ctx);
-                    _showNotification('Membuka Lacak Kurir Real-time...');
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context);
+                    }
                   },
-                  child: const Text('Lacak Pesanan', style: TextStyle(color: Colors.white)),
+                  child: const Text('Selesai', style: TextStyle(color: Colors.white)),
                 ),
               ),
             ],

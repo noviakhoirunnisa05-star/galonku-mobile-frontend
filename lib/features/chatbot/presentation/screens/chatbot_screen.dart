@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/services/chatbot_service.dart';
 
 class ChatMessage {
   final String text;
   final bool isUser;
   final String time;
-  final Widget? customCard;
 
   ChatMessage({
     required this.text,
     required this.isUser,
     required this.time,
-    this.customCard,
   });
 }
 
@@ -29,6 +28,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   final ScrollController _scrollController = ScrollController();
 
   late List<ChatMessage> _messages;
+  bool _isTyping = false;
 
   @override
   void initState() {
@@ -38,19 +38,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         text:
             'Halo Kak! 👋 Ada yang bisa GalonKu Bot bantu hari ini? Mau pesan ulang galon, cek status kurir, atau tanya rekomendasi air mineral berkualitas?',
         isUser: false,
-        time: '09:41 AM',
-      ),
-      ChatMessage(
-        text: 'Mau pesan 2 Aqua galon isi ulang buat ke Kost Sakura kamar 204 dong',
-        isUser: true,
-        time: '09:42 AM',
-      ),
-      ChatMessage(
-        text:
-            'Tentu! Saya sudah meracik ringkasan pesanan instan Kakak sesuai lokasi terdaftar:',
-        isUser: false,
-        time: '09:42 AM',
-        customCard: _buildQuickOrderCard(),
+        time: _currentTime(),
       ),
     ];
   }
@@ -60,6 +48,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  String _currentTime() {
+    final now = DateTime.now();
+    final hour = now.hour.toString().padLeft(2, '0');
+    final minute = now.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
   }
 
   void _showNotification(String msg) {
@@ -74,37 +69,39 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
-  void _sendMessage([String? textToSend]) {
+  Future<void> _sendMessage([String? textToSend]) async {
     final text = textToSend ?? _messageController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isTyping) return;
 
     setState(() {
       _messages.add(
         ChatMessage(
           text: text,
           isUser: true,
-          time: '09:43 AM',
+          time: _currentTime(),
         ),
       );
+      _isTyping = true;
     });
 
     _messageController.clear();
     _scrollToBottom();
 
-    Future.delayed(const Duration(milliseconds: 1000), () {
-      if (mounted) {
-        setState(() {
-          _messages.add(
-            ChatMessage(
-              text: 'Siap Kak! Ada lagi yang bisa GalonKu Bot bantu untuk pesananmu?',
-              isUser: false,
-              time: '09:43 AM',
-            ),
-          );
-        });
-        _scrollToBottom();
-      }
-    });
+    final botReply = await ChatbotService.sendMessage(text);
+
+    if (mounted) {
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text: botReply.text,
+            isUser: false,
+            time: _currentTime(),
+          ),
+        );
+      });
+      _scrollToBottom();
+    }
   }
 
   void _scrollToBottom() {
@@ -207,6 +204,21 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     ),
                     const SizedBox(height: 16),
                     ..._messages.map((msg) => _buildMessageBubble(msg)),
+                    if (_isTyping)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12, left: 40),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'GalonKu Bot sedang mengetik...',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -286,7 +298,17 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.grey, size: 20),
-            onPressed: () => _showNotification('Memuat ulang percakapan AI...'),
+            onPressed: () {
+              setState(() {
+                _messages = [
+                  ChatMessage(
+                    text: 'Halo Kak! 👋 Percakapan sudah dimuat ulang. Ada yang bisa dibantu?',
+                    isUser: false,
+                    time: _currentTime(),
+                  ),
+                ];
+              });
+            },
           ),
         ],
       ),
@@ -345,10 +367,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     ),
                   ),
                 ),
-                if (msg.customCard != null) ...[
-                  const SizedBox(height: 10),
-                  msg.customCard!,
-                ],
                 const SizedBox(height: 4),
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -366,254 +384,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   ],
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickOrderCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: const [
-          BoxShadow(
-            color: Color.fromRGBO(0, 0, 0, 0.04),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.water_drop, color: Colors.teal, size: 18),
-              SizedBox(width: 6),
-              Text(
-                'Rincian Pesanan Cepat',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: Colors.black87,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF4F7FF),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      'assets/images/Aqua.png',
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(Icons.water_drop, color: primaryBlue),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Aqua Galon Isi Ulang 19L',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '2 Galon x Rp 20.000',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Rp 40.000',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: primaryBlue,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF9FAFC),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.location_on_outlined, color: primaryBlue, size: 16),
-                    const SizedBox(width: 4),
-                    Text(
-                      'TUJUAN PENGANTARAN',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey.shade600,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Padding(
-                  padding: EdgeInsets.only(left: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Kost Sakura, Kamar 204',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      Text(
-                        'Jl. Cempaka No. 12, Kel. Menteng',
-                        style: TextStyle(fontSize: 10, color: Colors.grey),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.local_shipping_outlined,
-                            color: Colors.teal, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Ongkir Reguler (≤3 km)',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
-                        ),
-                      ],
-                    ),
-                    const Text(
-                      'Rp 5.000',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Total Pembayaran',
-                style: TextStyle(fontSize: 12, color: Colors.black87),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  const Text(
-                    'Rp 45.000',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                      color: primaryBlue,
-                    ),
-                  ),
-                  Text(
-                    'Estimasi sampai: ~25-35 menit',
-                    style: TextStyle(fontSize: 9, color: Colors.teal.shade700),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 42,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pushNamed(context, '/checkout');
-              },
-              icon: const Icon(Icons.shopping_cart_outlined, size: 16, color: Colors.white),
-              label: const Text(
-                'Pesan Sekarang',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryBlue,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            height: 42,
-            child: TextButton.icon(
-              onPressed: () {
-                Navigator.pushNamed(context, '/cart');
-              },
-              icon: const Icon(Icons.tune, size: 16, color: primaryBlue),
-              label: const Text(
-                'Ubah Pesanan atau Alamat',
-                style: TextStyle(
-                  color: primaryBlue,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-              style: TextButton.styleFrom(
-                backgroundColor: const Color(0xFFEEF4FF),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
             ),
           ),
         ],
