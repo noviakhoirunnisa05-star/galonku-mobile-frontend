@@ -1,17 +1,35 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:galonku_mobile_frontend/core/api/api_config.dart';
 
 class QrisPaymentScreen extends StatefulWidget {
-  const QrisPaymentScreen({super.key});
+  final int? orderId;
+  final int totalAmount;
+  final String? midtransOrderId;
+  final String? qrUrl;
+  final String? vaNumber;
+  final String paymentMethod;
+
+  const QrisPaymentScreen({
+    super.key,
+    this.orderId,
+    this.totalAmount = 68000,
+    this.midtransOrderId,
+    this.qrUrl,
+    this.vaNumber,
+    this.paymentMethod = 'qris',
+  });
 
   @override
   State<QrisPaymentScreen> createState() => _QrisPaymentScreenState();
 }
 
 class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
-  // Countdown timer 14 menit 59 detik (899 detik)
   int _remainingSeconds = 14 * 60 + 59;
   Timer? _timer;
+  bool _isChecking = false;
 
   @override
   void initState() {
@@ -43,8 +61,93 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
     return '$minutes : $seconds';
   }
 
+  String _formatPrice(int amount) {
+    return amount.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]}.',
+    );
+  }
+
+  Future<void> _checkPaymentStatus() async {
+    if (widget.midtransOrderId == null || widget.midtransOrderId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Order ID Midtrans tidak tersedia.')),
+      );
+      return;
+    }
+
+    setState(() => _isChecking = true);
+    try {
+      final token = await ApiConfig.getToken();
+      final response = await http.get(
+        Uri.parse('${ApiConfig.baseUrl}/orders/payment-status/${widget.midtransOrderId}'),
+        headers: ApiConfig.headers(token: token),
+      );
+      final data = jsonDecode(response.body);
+
+      if (!mounted) return;
+      final status = (data['status'] ?? '').toString().toLowerCase();
+
+      if (status == 'settlement' || status == 'capture') {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.check_circle, color: Colors.green, size: 56),
+                const SizedBox(height: 12),
+                const Text(
+                  'Pembayaran Berhasil!',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Pesanan kamu sudah masuk ke depot dan sedang diproses.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0057D9)),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Navigator.pop(context);
+                    },
+                    child: const Text('Selesai', style: TextStyle(color: Colors.white)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Status saat ini: ${status.toUpperCase()} (Silakan bayar di Simulator Midtrans)'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengecek status: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isChecking = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final displayOrderNo =
+        widget.midtransOrderId ?? (widget.orderId != null ? '#GK-${widget.orderId}' : '#GK-882190');
+
     return Scaffold(
       backgroundColor: const Color(0xFFFAFBFF),
       body: SafeArea(
@@ -53,28 +156,21 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               children: [
-                // 1. Top App Bar
                 Container(
                   color: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   child: Row(
                     children: [
                       IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back,
-                          color: Color(0xFF111827),
-                          size: 22,
-                        ),
+                        icon: const Icon(Icons.arrow_back, color: Color(0xFF111827), size: 22),
                         onPressed: () {
-                          if (Navigator.canPop(context)) {
-                            Navigator.pop(context);
-                          }
+                          if (Navigator.canPop(context)) Navigator.pop(context);
                         },
                       ),
                       const SizedBox(width: 4),
-                      const Text(
-                        'Pembayaran QRIS',
-                        style: TextStyle(
+                      Text(
+                        widget.paymentMethod == 'bca_va' ? 'Pembayaran BCA VA' : 'Pembayaran QRIS',
+                        style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
                           color: Color(0xFF111827),
@@ -82,17 +178,11 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
                       ),
                       const Spacer(),
                       IconButton(
-                        icon: const Icon(
-                          Icons.help_outline_rounded,
-                          color: Color(0xFF374151),
-                          size: 22,
-                        ),
+                        icon: const Icon(Icons.help_outline_rounded, color: Color(0xFF374151), size: 22),
                         onPressed: () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text(
-                                'Scan QRIS menggunakan m-Banking atau e-Wallet (GoPay, OVO, DANA, ShopeePay).',
-                              ),
+                              content: Text('Gunakan Midtrans Sandbox Simulator atau e-Wallet untuk membayar.'),
                             ),
                           );
                         },
@@ -100,38 +190,21 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
                     ],
                   ),
                 ),
-
-                // 2. Konten Scrollable
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                     child: Column(
                       children: [
-                        // Banner Countdown Merah
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 10,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                           decoration: BoxDecoration(
                             color: const Color(0xFFDC2626),
                             borderRadius: BorderRadius.circular(30),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFFDC2626).withValues(alpha: 0.25),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
-                                Icons.timer_outlined,
-                                color: Colors.white,
-                                size: 17,
-                              ),
+                              const Icon(Icons.timer_outlined, color: Colors.white, size: 17),
                               const SizedBox(width: 8),
                               Text(
                                 'Selesaikan pembayaran dalam ${_formatDuration(_remainingSeconds)}',
@@ -145,43 +218,30 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
                           ),
                         ),
                         const SizedBox(height: 18),
-
-                        // Card Utama QRIS
                         Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(color: const Color(0xFFF1F5F9)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
                           ),
                           child: Column(
                             children: [
-                              // Baris Total Pembayaran & No. Pesanan
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Column(
+                                  Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(
+                                      const Text(
                                         'Total Pembayaran',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Color(0xFF6B7280),
-                                        ),
+                                        style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
                                       ),
-                                      SizedBox(height: 4),
+                                      const SizedBox(height: 4),
                                       Text(
-                                        'Rp 68.000',
-                                        style: TextStyle(
+                                        'Rp ${_formatPrice(widget.totalAmount)}',
+                                        style: const TextStyle(
                                           fontSize: 22,
                                           fontWeight: FontWeight.w800,
                                           letterSpacing: -0.5,
@@ -190,284 +250,130 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
                                       ),
                                     ],
                                   ),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: const [
-                                      Text(
-                                        'No. Pesanan',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Color(0xFF6B7280),
+                                  Flexible(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        const Text(
+                                          'No. Pesanan',
+                                          style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
                                         ),
-                                      ),
-                                      SizedBox(height: 6),
-                                      Text(
-                                        '#GK-882190',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF1F2937),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          displayOrderNo,
+                                          textAlign: TextAlign.right,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF1F2937),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 14),
                               const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                              const SizedBox(height: 14),
-
-                              // Baris Logo QRIS Standar Nasional & GPN
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFDC2626),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'QRIS',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  const Text(
-                                    'Standar Nasional',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Color(0xFF4B5563),
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  const Icon(
-                                    Icons.contactless_outlined,
-                                    size: 18,
-                                    color: Color(0xFF0369A1),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  const Text(
-                                    'GPN',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF1E293B),
-                                    ),
-                                  ),
-                                ],
-                              ),
                               const SizedBox(height: 18),
-
-                              // Nama Merchant & NMID
                               const Text(
-                                'GalonKu Kebayoran',
+                                'GalonKu Official Depot',
                                 style: TextStyle(
                                   fontSize: 16.5,
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFF111827),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'NMID: ID2023948192841',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  letterSpacing: 0.6,
-                                  color: Color(0xFF4B5563),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-
-                              // Kotak Bingkai QR Code Custom Persis Figma
-                              Container(
-                                width: 224,
-                                height: 224,
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: const Color(0xFFE2E8F0),
-                                    width: 1,
+                              const SizedBox(height: 16),
+                              if (widget.paymentMethod == 'bca_va' && (widget.vaNumber ?? '').isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF2F6FF),
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
-                                ),
-                                child: CustomPaint(
-                                  painter: _GalonKuQrisPainter(),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-
-                              // Tombol Unduh QR Code
-                              SizedBox(
-                                width: double.infinity,
-                                height: 44,
-                                child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('QR Code berhasil disimpan ke galeri!'),
+                                  child: Column(
+                                    children: [
+                                      const Text('Nomor BCA Virtual Account', style: TextStyle(fontSize: 12)),
+                                      const SizedBox(height: 6),
+                                      SelectableText(
+                                        widget.vaNumber!,
+                                        style: const TextStyle(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0057D9),
+                                          letterSpacing: 1.5,
+                                        ),
                                       ),
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.download_rounded,
-                                    size: 18,
-                                    color: Color(0xFF0F172A),
+                                    ],
                                   ),
-                                  label: const Text(
-                                    'Unduh QR Code',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF0057D9),
-                                    ),
+                                )
+                              else
+                                Container(
+                                  width: 224,
+                                  height: 224,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
                                   ),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFFE8EDFF),
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
+                                  child: (widget.qrUrl != null && widget.qrUrl!.isNotEmpty)
+                                      ? Image.network(
+                                          widget.qrUrl!,
+                                          fit: BoxFit.contain,
+                                         errorBuilder: (_, _, _) =>
+                                              CustomPaint(painter: _GalonKuQrisPainter()),
+                                        )
+                                      : CustomPaint(painter: _GalonKuQrisPainter()),
                                 ),
+                              const SizedBox(height: 18),
+                              const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.lock_outline_rounded, size: 14, color: Color(0xFF15803D)),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Terhubung ke Midtrans Sandbox',
+                                    style: TextStyle(fontSize: 11.5, color: Color(0xFF4B5563)),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(height: 18),
-
-                        // Teks Instruksi Scan
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: Text(
-                            'Buka aplikasi mobile banking atau e-wallet pilihan Anda, lalu scan kode QR di atas.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.45,
-                              color: Color(0xFF374151),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Badge Gembok Pembayaran Aman
-                        const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.lock_outline_rounded,
-                              size: 14,
-                              color: Color(0xFF15803D),
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Pembayaran Aman & Terverifikasi Otomatis',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF4B5563),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
                   ),
                 ),
-
-                // 3. Bottom Action Buttons
                 Container(
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
                   decoration: const BoxDecoration(
                     color: Colors.white,
                     border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Mengecek status pembayaran #GK-882190...'),
-                              ),
-                            );
-                          },
-                          icon: const Icon(
-                            Icons.check_circle_outline_rounded,
-                            color: Colors.white,
-                            size: 19,
-                          ),
-                          label: const Text(
-                            'Cek Status Pembayaran',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0057D9),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                        ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: _isChecking ? null : _checkPaymentStatus,
+                      icon: _isChecking
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 19),
+                      label: Text(
+                        _isChecking ? 'Mengecek...' : 'Cek Status Pembayaran',
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Colors.white),
                       ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 46,
-                        child: OutlinedButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Membuka pilihan metode pembayaran lain...'),
-                              ),
-                            );
-                          },
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFFCBD5E1)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                'Ganti Metode Pembayaran',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF374151),
-                                ),
-                              ),
-                              SizedBox(width: 4),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 20,
-                                color: Color(0xFF374151),
-                              ),
-                            ],
-                          ),
-                        ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0057D9),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -479,7 +385,6 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
   }
 }
 
-/// Custom Painter untuk menggambar QR Code dengan 3 kotak finder biru & ikon tetesan air di tengah
 class _GalonKuQrisPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -488,135 +393,20 @@ class _GalonKuQrisPainter extends CustomPainter {
     final Paint bluePaint = Paint()..color = const Color(0xFF0057D9);
     final Paint whitePaint = Paint()..color = Colors.white;
 
-    // 1. Gambar modul-modul data QR di luar area finder & logo tengah
-    final List<String> matrix = [
-      '000000001011000000000',
-      '000000000101100000000',
-      '000000001110100000000',
-      '000000001001000000000',
-      '000000000110100000000',
-      '000000001101000000000',
-      '000000001010100000000',
-      '000000000101000000000',
-      '101101011000101101011',
-      '010110100000010110101',
-      '111010110000011011010',
-      '001101000000001010111',
-      '110101101011011101001',
-      '000000001010110010110',
-      '000000000110101101001',
-      '000000001101001011101',
-      '000000001011010100110',
-      '000000000100111011001',
-      '000000001110100101101',
-      '000000001001011010010',
-      '000000000110101101111',
-    ];
-
-    for (int row = 0; row < 21; row++) {
-      for (int col = 0; col < 21; col++) {
-        // Lewati area 3 kotak sudut & kotak logo tengah
-        if ((row < 8 && col < 8) ||
-            (row < 8 && col > 12) ||
-            (row > 12 && col < 8) ||
-            (row >= 8 && row <= 12 && col >= 8 && col <= 12)) {
-          continue;
-        }
-        if (matrix[row][col] == '1') {
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(
-              Rect.fromLTWH(
-                col * cell + 0.8,
-                row * cell + 0.8,
-                cell - 1.6,
-                cell - 1.6,
-              ),
-              const Radius.circular(2.2),
-            ),
-            darkPaint,
-          );
-        }
-      }
-    }
-
-    // 2. Helper untuk menggambar 3 kotak sudut (Finder Patterns)
     void drawFinder(double x, double y) {
-      // Bingkai luar biru gelap
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, y, 7 * cell, 7 * cell),
-          const Radius.circular(10),
-        ),
-        darkPaint,
-      );
-      // Lapisan putih tengah
+          RRect.fromRectAndRadius(Rect.fromLTWH(x, y, 7 * cell, 7 * cell), const Radius.circular(10)), darkPaint);
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + cell, y + cell, 5 * cell, 5 * cell),
-          const Radius.circular(6),
-        ),
-        whitePaint,
-      );
-      // Kotak inti biru GalonKu
+          RRect.fromRectAndRadius(Rect.fromLTWH(x + cell, y + cell, 5 * cell, 5 * cell), const Radius.circular(6)),
+          whitePaint);
       canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell),
-          const Radius.circular(4),
-        ),
-        bluePaint,
-      );
+          RRect.fromRectAndRadius(Rect.fromLTWH(x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell), const Radius.circular(4)),
+          bluePaint);
     }
 
-    drawFinder(0, 0); // Kiri Atas
-    drawFinder(14 * cell, 0); // Kanan Atas
-    drawFinder(0, 14 * cell); // Kiri Bawah
-
-    // 3. Kotak Ikon Tetesan Air Biru di Tengah QR
-    final double centerX = size.width / 2;
-    final double centerY = size.height / 2;
-    final double boxSize = 3.4 * cell;
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(centerX, centerY),
-          width: boxSize,
-          height: boxSize,
-        ),
-        const Radius.circular(9),
-      ),
-      bluePaint,
-    );
-
-    // Gambar tetesan air putih/biru muda di dalam kotak tengah
-    final Path dropPath = Path();
-    final double dropTop = centerY - boxSize * 0.28;
-    final double dropBottom = centerY + boxSize * 0.28;
-    final double dropWidth = boxSize * 0.22;
-
-    dropPath.moveTo(centerX, dropTop);
-    dropPath.cubicTo(
-      centerX + dropWidth * 1.4,
-      centerY,
-      centerX + dropWidth,
-      dropBottom,
-      centerX,
-      dropBottom,
-    );
-    dropPath.cubicTo(
-      centerX - dropWidth,
-      dropBottom,
-      centerX - dropWidth * 1.4,
-      centerY,
-      centerX,
-      dropTop,
-    );
-    dropPath.close();
-
-    canvas.drawPath(
-      dropPath,
-      Paint()..color = const Color(0xFF93C5FD),
-    );
+    drawFinder(0, 0);
+    drawFinder(14 * cell, 0);
+    drawFinder(0, 14 * cell);
   }
 
   @override
