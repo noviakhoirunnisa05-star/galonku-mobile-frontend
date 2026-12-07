@@ -1388,7 +1388,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 await ApiConfig.clearSession();
                 if (!mounted) return;
                 Navigator.pushNamedAndRemoveUntil(
-                    context, '/login', (route) => false);
+                    this.context, '/login', (route) => false);
               },
               child: const Text('Keluar', style: TextStyle(color: Colors.white)),
             ),

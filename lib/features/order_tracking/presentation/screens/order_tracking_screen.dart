@@ -31,7 +31,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   String _totalPriceText = 'Rp 42.000';
   String _paymentMethod = 'QRIS';
   String _recipientAddress = 'Kost Sakura, Kamar 204 (Lantai 2)';
-  String _recipientStreet = 'Jl. Melati No. 12, Senayan, Jakarta Selatan';
+  final String _recipientStreet = 'Jl. Melati No. 12, Senayan, Jakarta Selatan';
   String _deliveryInstruction = 'Tukar Galon Kosong Siap di Kamar';
 
   int _currentStatusStep = 2;
@@ -251,7 +251,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               width: 30,
               height: 30,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const CircleAvatar(
+              errorBuilder: (_, _, _) => const CircleAvatar(
                 radius: 15,
                 backgroundColor: Color(0xFFE7EEFF),
                 child: Icon(Icons.water_drop, color: primaryBlue, size: 18),
@@ -285,7 +285,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 width: 34,
                 height: 34,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
+                errorBuilder: (_, _, _) => Container(
                   width: 34,
                   height: 34,
                   color: const Color(0xFFE7EEFF),
@@ -420,7 +420,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     Image.network(
                       'https://tile.openstreetmap.org/15/26103/16958.png',
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
+                      errorBuilder: (_, _, _) => Container(
                         color: const Color(0xFFEAF0F8),
                       ),
                     ),
@@ -732,7 +732,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const CircleAvatar(
+                      errorBuilder: (_, _, _) => const CircleAvatar(
                         radius: 24,
                         backgroundColor: Color(0xFFE7EEFF),
                         child: Icon(Icons.person, color: primaryBlue),
@@ -1140,7 +1140,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   width: 44,
                   height: 48,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(
+                  errorBuilder: (_, _, _) => const Icon(
                     Icons.water_drop,
                     color: primaryBlue,
                     size: 36,

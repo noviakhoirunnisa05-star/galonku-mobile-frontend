@@ -1,6 +1,8 @@
-import 'dart:async';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:galonku_mobile_frontend/core/api/api_config.dart';
+import 'package:galonku_mobile_frontend/features/payment/presentation/screens/qris_payment_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -14,6 +16,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   static const Color lightBgColor = Color(0xFFF4F7FF);
 
   String _selectedPaymentMethod = 'qris';
+  bool _isSubmitting = false;
 
   final TextEditingController _noteController = TextEditingController(
     text: 'Taruh di depan pintu kamar 204 lantai 2, ketuk 2x jika galon sudah ditaruh.',
@@ -37,47 +40,71 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  void _handleCreateOrder() {
-    const String orderId = 'GK-882199';
-    const int totalAmount = 68000;
+  Future<void> _submitOrder() async {
+    setState(() => _isSubmitting = true);
+    try {
+      final token = await ApiConfig.getToken();
+      final user = await ApiConfig.getUser();
+      final savedAddress = await ApiConfig.getAddress();
 
-    if (_selectedPaymentMethod == 'qris') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const QrisPaymentScreen(
-            orderId: orderId,
-            totalAmount: 'Rp 68.000',
-          ),
-        ),
+      if (token == null || token.isEmpty) {
+        _showNotification('Silakan login terlebih dahulu sebelum memesan', isError: true);
+        setState(() => _isSubmitting = false);
+        return;
+      }
+
+      final payload = {
+        'items': [
+          {'productId': 1, 'quantity': 2},
+          {'productId': 2, 'quantity': 1},
+        ],
+        'delivery_address': (savedAddress != null && savedAddress.isNotEmpty)
+            ? savedAddress
+            : 'Kost Sakura, Kamar 204, Jl. Melati No. 12',
+        'delivery_method': 'DELIVERY',
+        'notes': _noteController.text,
+        'payment_method': _selectedPaymentMethod,
+        'customer_name': user?['name'] ?? 'Pelanggan GalonKu',
+        'customer_email': user?['email'] ?? 'customer@galonku.id',
+      };
+
+      final response = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/orders'),
+        headers: ApiConfig.headers(token: token),
+        body: jsonEncode(payload),
       );
-    } else if (_selectedPaymentMethod == 'bca_va') {
-      _showBcaVaPopupDialog(
-        context,
-        orderId: orderId,
-        vaNumber: '8801081234567890',
-        totalAmount: totalAmount,
-      );
-    } else if (_selectedPaymentMethod == 'gopay') {
-      _showOrderSuccessDialog(
-        context,
-        title: 'Pembayaran GoPay Berhasil!',
-        subtitle:
-            'Saldo GoPay terpotong Rp 68.000. Kurir GalonKu sedang menyiapkan pesananmu.',
-        paymentLabel: 'GoPay',
-        orderId: orderId,
-        totalAmount: totalAmount,
-      );
-    } else {
-      _showOrderSuccessDialog(
-        context,
-        title: 'Pesanan COD Berhasil Dibuat!',
-        subtitle:
-            'Siapkan uang tunai pas Rp 68.000 saat kurir tiba di Kost Sakura.',
-        paymentLabel: 'COD (Tunai)',
-        orderId: orderId,
-        totalAmount: totalAmount,
-      );
+
+      final resData = jsonDecode(response.body);
+      if (!mounted) return;
+
+      if (response.statusCode == 201 && resData['success'] == true) {
+        final orderData = resData['data'];
+        final payment = orderData['payment'] ?? {};
+
+        if (_selectedPaymentMethod == 'cod') {
+          _showOrderSuccessDialog(context);
+        } else {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => QrisPaymentScreen(
+                orderId: orderData['orderId'],
+                totalAmount: (orderData['totalAmount'] ?? 68000).toInt(),
+                midtransOrderId: payment['midtransOrderId'],
+                qrUrl: payment['qrUrl'],
+                vaNumber: payment['vaNumber'],
+                paymentMethod: _selectedPaymentMethod,
+              ),
+            ),
+          );
+        }
+      } else {
+        _showNotification(resData['message'] ?? 'Gagal membuat pesanan', isError: true);
+      }
+    } catch (e) {
+      if (mounted) _showNotification('Error koneksi: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -91,11 +118,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
           onPressed: () {
-            if (Navigator.canPop(context)) {
-              Navigator.pop(context);
-            } else {
-              Navigator.pushReplacementNamed(context, '/products');
-            }
+            if (Navigator.canPop(context)) Navigator.pop(context);
           },
         ),
         centerTitle: true,
@@ -824,7 +847,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ],
           ),
           ElevatedButton(
-            onPressed: _handleCreateOrder,
+            onPressed: _isSubmitting ? null : _submitOrder,
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryBlue,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
@@ -833,18 +856,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
               elevation: 0,
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Text(
-                  'Buat Pesanan',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                if (_isSubmitting)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                  )
+                else ...[
+                  const Text(
+                    'Buat Pesanan',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
                   ),
-                ),
-                SizedBox(width: 6),
-                Icon(Icons.arrow_forward, color: Colors.white, size: 16),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.arrow_forward, color: Colors.white, size: 16),
+                ],
               ],
             ),
           ),

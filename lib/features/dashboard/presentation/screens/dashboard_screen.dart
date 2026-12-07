@@ -167,7 +167,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: entries.length,
-                        separatorBuilder: (_, __) => const Divider(height: 16),
+                        separatorBuilder: (_, _) => const Divider(height: 16),
                         itemBuilder: (_, idx) {
                           final product = _findProductById(entries[idx].key)!;
                           final qty = entries[idx].value;
@@ -357,7 +357,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       width: size,
       height: size,
       fit: fit,
-      errorBuilder: (_, __, ___) => Icon(
+      errorBuilder: (_, _, _) => Icon(
         Icons.two_wheeler,
         color: _primaryBlue,
         size: size * 0.6,
@@ -372,7 +372,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         assetPath,
         fit: BoxFit.contain,
         alignment: Alignment.center,
-        errorBuilder: (_, __, ___) => const Icon(
+        errorBuilder: (_, _, _) => const Icon(
           Icons.water_drop,
           size: 46,
           color: _primaryBlue,
@@ -973,7 +973,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               imageUrl,
                               fit: BoxFit.contain,
                               alignment: Alignment.center,
-                              errorBuilder: (_, __, ___) =>
+                              errorBuilder: (_, _, _) =>
                                   _buildProductFallbackImage(item.name),
                             )
                           : _buildProductFallbackImage(item.name),

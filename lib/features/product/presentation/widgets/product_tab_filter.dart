@@ -27,7 +27,7 @@ class ProductTabFilter extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 13),
         scrollDirection: Axis.horizontal,
         itemCount: tabs.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        separatorBuilder: (_, _) => const SizedBox(width: 14),
         itemBuilder: (context, index) {
           final tab = tabs[index];
           final active = selected == tab;
