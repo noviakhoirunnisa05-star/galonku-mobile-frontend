@@ -163,7 +163,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildAddressCard(context),
+                    _buildAddressCard(),
                     const SizedBox(height: 16),
                     _buildOrderItemsCard(),
                     const SizedBox(height: 16),
@@ -177,7 +177,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
               ),
             ),
-            _buildBottomActionBar(context),
+            _buildBottomActionBar(),
           ],
         ),
       ),
@@ -268,7 +268,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
           const SizedBox(height: 12),
           InkWell(
-            onTap: () => _showEditNoteDialog(context),
+            onTap: _showEditNoteDialog,
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -884,7 +884,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  void _showEditNoteDialog(BuildContext context) {
+  void _showEditNoteDialog() {
     showDialog(
       context: context,
       builder: (ctx) {
@@ -1072,7 +1072,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       },
                     );
                   },
-                  child: const Text('Lacak Pesanan', style: TextStyle(color: Colors.white)),
+                  child: const Text('Selesai', style: TextStyle(color: Colors.white)),
                 ),
               ),
             ],
