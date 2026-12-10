@@ -90,7 +90,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       width: 30,
                       height: 30,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, _, _) => const Icon(
                         Icons.water_drop,
                         color: primaryBlue,
                         size: 24,
@@ -192,7 +192,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               child: Image.asset(
                                 'assets/images/kurir_galon.png',
                                 fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(
+                                errorBuilder: (_, _, _) => const Icon(
                                   Icons.delivery_dining,
                                   size: 85,
                                   color: primaryBlue,
