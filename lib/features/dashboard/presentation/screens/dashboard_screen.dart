@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/api/cart_service.dart';
 import '../../../../core/api/dashboard_service.dart';
+import '../../../cart/presentation/screens/cart_screen.dart';
 import '../../models/dashboard_model.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -37,6 +39,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _productsFuture = _loadAndCacheProducts();
+    _syncCartFromService();
+  }
+
+  Future<void> _syncCartFromService() async {
+    try {
+      final res = await CartService.getCart();
+      final List rawItems = res['items'] ?? [];
+      final Map<int, int> synced = {};
+      for (final item in rawItems) {
+        final pid = int.tryParse(item['productId']?.toString() ?? '');
+        final qty = (item['qty'] as num?)?.toInt() ?? 0;
+        if (pid != null && qty > 0) {
+          synced[pid] = qty;
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _cartItems
+            ..clear()
+            ..addAll(synced);
+        });
+      }
+    } catch (_) {}
   }
 
   Future<List<ProductModel>> _loadAndCacheProducts() async {
@@ -68,6 +93,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _openCartScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CartScreen()),
+    );
+    await _syncCartFromService();
+  }
+
   int get _totalCartQty {
     int total = 0;
     for (final qty in _cartItems.values) {
@@ -76,25 +109,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return total;
   }
 
-  int get _totalCartPrice {
-    int total = 0;
-    for (final entry in _cartItems.entries) {
-      final product = _findProductById(entry.key);
-      if (product != null) {
-        total += product.price * entry.value;
-      }
-    }
-    return total;
-  }
-
-  ProductModel? _findProductById(int id) {
-    for (final p in _latestProducts) {
-      if (p.id == id) return p;
-    }
-    return null;
-  }
-
-  void _addToCart(ProductModel item, {int qty = 1}) {
+  Future<void> _addToCart(ProductModel item, {int qty = 1}) async {
     if (item.stock <= 0) return;
     final currentQty = _cartItems[item.id] ?? 0;
     if (currentQty + qty > item.stock) {
@@ -111,6 +126,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _cartItems[item.id] = currentQty + qty;
     });
 
+    await CartService.addToCart(
+      productId: item.id.toString(),
+      name: item.name,
+      price: item.price,
+      qty: qty,
+      image: _cartAssetPath(item.name),
+      variant: _subtitleLabel(item),
+    );
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('+$qty ${item.name} masuk ke keranjang'),
@@ -119,160 +145,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  void _updateCartQty(ProductModel item, int delta) {
-    final currentQty = _cartItems[item.id] ?? 0;
-    final nextQty = currentQty + delta;
-    if (nextQty > item.stock) return;
-
-    setState(() {
-      if (nextQty <= 0) {
-        _cartItems.remove(item.id);
-      } else {
-        _cartItems[item.id] = nextQty;
-      }
-    });
-  }
-
   void _openChatbot({String? initialPrompt}) {
     _navigateSafely('/chatbot', arguments: initialPrompt);
-  }
-
-  void _openCartSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final entries = _cartItems.entries
-                .where((e) => e.value > 0 && _findProductById(e.key) != null)
-                .toList();
-
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Keranjang Pesanan',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                      ),
-                      Text(
-                        '$_totalCartQty item',
-                        style: const TextStyle(
-                          color: _primaryBlue,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (entries.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: Text('Keranjang masih kosong')),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: entries.length,
-                        separatorBuilder: (_, _) => const Divider(height: 16),
-                        itemBuilder: (_, idx) {
-                          final product = _findProductById(entries[idx].key)!;
-                          final qty = entries[idx].value;
-                          return Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      product.name,
-                                      style: const TextStyle(fontWeight: FontWeight.w700),
-                                    ),
-                                    Text(
-                                      _formatRupiah(product.price * qty),
-                                      style: const TextStyle(
-                                        color: _primaryBlue,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.remove_circle_outline),
-                                onPressed: () {
-                                  _updateCartQty(product, -1);
-                                  setSheetState(() {});
-                                },
-                              ),
-                              Text('$qty', style: const TextStyle(fontWeight: FontWeight.w700)),
-                              IconButton(
-                                icon: const Icon(Icons.add_circle_outline),
-                                onPressed: () {
-                                  _updateCartQty(product, 1);
-                                  setSheetState(() {});
-                                },
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Total', style: TextStyle(fontWeight: FontWeight.w700)),
-                      Text(
-                        _formatRupiah(_totalCartPrice),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: _primaryBlue,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 44,
-                    child: ElevatedButton(
-                      onPressed: entries.isEmpty
-                          ? null
-                          : () {
-                              Navigator.pop(sheetContext);
-                              _navigateSafely('/checkout');
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _primaryBlue,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: const Text(
-                        'Lanjut Pesan',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
   }
 
   bool _matchesCategory(ProductModel item, int categoryIndex) {
@@ -348,6 +222,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return 'Refill Air Alami • Stok ${item.stock}';
   }
 
+  String _cartAssetPath(String productName) {
+    final lower = productName.toLowerCase();
+    if (lower.contains('cleo')) return 'assets/images/Cleo.png';
+    if (lower.contains('le minerale') || lower.contains('leminerale')) {
+      return 'assets/images/LeMinerale.png';
+    }
+    if (lower.contains('vit')) return 'assets/images/Vit.png';
+    if (lower.contains('amidis') || lower.contains('amdis')) {
+      return 'assets/images/Amidis.png';
+    }
+    return 'assets/images/Aqua.png';
+  }
+
   String? _localAssetPath(String productName) {
     final lower = productName.toLowerCase();
     if (lower.contains('aqua')) return 'assets/aqua.png';
@@ -409,6 +296,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onRefresh: () async {
             _reloadProducts();
             await _productsFuture;
+            await _syncCartFromService();
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -555,7 +443,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 child: IconButton(
                   icon: const Icon(Icons.shopping_cart_outlined, color: _primaryBlue),
-                  onPressed: _openCartSheet,
+                  onPressed: _openCartScreen,
                 ),
               ),
               if (_totalCartQty > 0)

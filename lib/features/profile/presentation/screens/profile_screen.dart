@@ -509,7 +509,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () async {
                 Navigator.of(ctx).pop();
                 await ApiConfig.clearSession();
-                if (!mounted) return;
+                if (!context.mounted) return;
                 Navigator.pushNamedAndRemoveUntil(
                     context, '/login', (route) => false);
               },
