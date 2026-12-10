@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/api/tracking_service.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
-  const OrderTrackingScreen({super.key});
+  final int? orderId;
+  const OrderTrackingScreen({super.key, this.orderId});
 
   @override
   State<OrderTrackingScreen> createState() => _OrderTrackingScreenState();
@@ -17,6 +19,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   static const Color darkText = Color(0xFF172337);
   static const Color secondaryText = Color(0xFF596273);
 
+  static const String _courierName = 'Pak Budi Santoso';
+  static const String _courierPhoneDisplay = '0812-8842-9910';
+  static const String _courierPhoneWa = '6281288429910';
+
   static const double _depotLat = -6.2350;
   static const double _depotLng = 106.7985;
   static const double _destLat = -6.2295;
@@ -24,7 +30,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
   Timer? _liveTrackingTimer;
   double _mapZoomScale = 1.0;
-  double _courierProgress = 0.45;
+  double _courierProgress = 0.28;
 
   String _orderId = 'GK-8821';
   String _productSummary = '2× Aqua Galon Isi Ulang 19L';
@@ -41,6 +47,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.orderId != null) {
+      _orderId = 'GK-${widget.orderId}';
+    }
     _startLiveTracking();
   }
 
@@ -51,7 +60,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     _isInitialized = true;
 
     final args = ModalRoute.of(context)?.settings.arguments;
-    if (args is Map<String, dynamic>) {
+    if (args is Map) {
       setState(() {
         if (args['orderId'] != null) _orderId = args['orderId'].toString();
         if (args['productName'] != null) {
@@ -70,7 +79,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         }
       });
     }
-    _fetchTrackingFromBackend();
+    _fetchTrackingFromBackend(isInitial: true);
   }
 
   double get _totalRouteDistanceKm {
@@ -93,29 +102,29 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
   int get _calculatedEtaMinutes {
     if (_courierProgress >= 1.0) return 0;
-    final minutes = (_remainingDistanceKm / 0.12).ceil();
+    final minutes = (_remainingDistanceKm / 0.08).ceil();
     return minutes.clamp(1, 25);
   }
 
   void _startLiveTracking() {
-    _liveTrackingTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+    // Interval 10 detik agar pergerakan kurir di peta berjalan natural
+    _liveTrackingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       _fetchTrackingFromBackend();
     });
   }
 
-  Future<void> _fetchTrackingFromBackend() async {
+  Future<void> _fetchTrackingFromBackend({bool isInitial = false}) async {
     try {
-      final data = await TrackingService.getOrderTracking(_orderId);
+      final rawId = widget.orderId?.toString() ?? _orderId.replaceAll('GK-', '');
+      final data = await TrackingService.getOrderTracking(rawId);
       if (!mounted) return;
 
-      if (data is Map) {
+      if (data is Map && data['progress'] != null) {
         setState(() {
-          if (data['progress'] != null) {
-            _courierProgress =
-                (double.tryParse(data['progress'].toString()) ??
-                        _courierProgress)
-                    .clamp(0.0, 1.0);
-          }
+          _courierProgress =
+              (double.tryParse(data['progress'].toString()) ??
+                      _courierProgress)
+                  .clamp(0.0, 1.0);
           if (data['statusStep'] != null) {
             _currentStatusStep =
                 int.tryParse(data['statusStep'].toString()) ??
@@ -128,19 +137,87 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         });
         return;
       }
-    } catch (_) {
-      // Fallback simulasi lokal jika server offline atau orderId belum ada di DB
-    }
+    } catch (_) {}
 
-    if (!mounted) return;
+    if (!mounted || isInitial) return;
     setState(() {
       if (_courierProgress < 1.0) {
-        _courierProgress = (_courierProgress + 0.11).clamp(0.0, 1.0);
+        // Pergerakan kecil dan realistis (+1.5% setiap 10 detik)
+        _courierProgress = (_courierProgress + 0.015).clamp(0.0, 1.0);
         if (_courierProgress >= 1.0) {
           _currentStatusStep = 3;
         }
       }
     });
+  }
+
+  Future<void> _openCourierWhatsApp() async {
+    final message = Uri.encodeComponent(
+      'Halo $_courierName, saya pelanggan GalonKu untuk pesanan #$_orderId ke alamat $_recipientAddress.',
+    );
+    final waUri = Uri.parse('https://wa.me/$_courierPhoneWa?text=$message');
+
+    try {
+      final launched = await launchUrl(
+        waUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        _showCourierContactDialog(isWhatsApp: true);
+      }
+    } catch (_) {
+      if (mounted) {
+        _showCourierContactDialog(isWhatsApp: true);
+      }
+    }
+  }
+
+  Future<void> _callCourierPhone() async {
+    final telUri = Uri.parse('tel:+$_courierPhoneWa');
+    try {
+      final launched = await launchUrl(telUri);
+      if (!launched && mounted) {
+        _showCourierContactDialog(isWhatsApp: false);
+      }
+    } catch (_) {
+      if (mounted) {
+        _showCourierContactDialog(isWhatsApp: false);
+      }
+    }
+  }
+
+  void _showCourierContactDialog({required bool isWhatsApp}) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(
+              isWhatsApp ? Icons.chat : Icons.phone_in_talk,
+              color: isWhatsApp ? const Color(0xFF07863D) : primaryBlue,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              isWhatsApp ? 'WhatsApp Kurir' : 'Hubungi Kurir',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        content: Text(
+          isWhatsApp
+              ? 'Nomor WhatsApp Kurir $_courierName:\n$_courierPhoneDisplay\n\nSilakan hubungi langsung untuk koordinasi pengantaran galon.'
+              : 'Nomor Telepon Kurir $_courierName:\n$_courierPhoneDisplay',
+          style: const TextStyle(fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
   }
 
   String _formatPrice(int price) {
@@ -160,35 +237,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         content: Text(message),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _showCallCourierDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.phone_in_talk, color: primaryBlue),
-            SizedBox(width: 8),
-            Text(
-              'Hubungi Kurir',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: const Text(
-          'Menghubungkan panggilan suara ke Pak Budi Santoso (0812-8842-9910)...',
-          style: TextStyle(fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
-          ),
-        ],
       ),
     );
   }
@@ -222,7 +270,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               if (updated.isNotEmpty) {
                 setState(() => _deliveryInstruction = updated);
                 try {
-                  await TrackingService.updateInstruction(_orderId, updated);
+                  final rawId =
+                      widget.orderId?.toString() ?? _orderId.replaceAll('GK-', '');
+                  await TrackingService.updateInstruction(rawId, updated);
                 } catch (_) {}
               }
               if (ctx.mounted) Navigator.pop(ctx);
@@ -269,7 +319,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           ),
           const Spacer(),
           const Text(
-            'Rosi',
+            'Pelanggan',
             style: TextStyle(
               fontSize: 12,
               color: darkText,
@@ -363,7 +413,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             ),
           ),
           InkWell(
-            onTap: () => Navigator.pushNamed(context, '/dashboard'),
+            onTap: () => Navigator.pushNamed(context, '/chatbot'),
             borderRadius: BorderRadius.circular(20),
             child: Container(
               width: 36,
@@ -462,7 +512,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                               ),
                             ),
                             AnimatedPositioned(
-                              duration: const Duration(milliseconds: 800),
+                              duration: const Duration(milliseconds: 2200),
                               curve: Curves.easeInOut,
                               left: courierPos.dx - 20,
                               top: courierPos.dy - 20,
@@ -645,12 +695,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     onTap: () {
                       setState(() {
                         _mapZoomScale = 1.0;
-                        if (_courierProgress >= 1.0) {
-                          _courierProgress = 0.25;
-                          _currentStatusStep = 2;
-                        }
                       });
-                      _fetchTrackingFromBackend();
+                      _fetchTrackingFromBackend(isInitial: true);
                     },
                   ),
                 ],
@@ -762,7 +808,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     Row(
                       children: [
                         Text(
-                          'Pak Budi Santoso',
+                          _courierName,
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -815,7 +861,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 child: SizedBox(
                   height: 40,
                   child: ElevatedButton.icon(
-                    onPressed: _showCallCourierDialog,
+                    onPressed: _callCourierPhone,
                     icon: const Icon(Icons.phone_outlined, size: 17),
                     label: const Text(
                       'Hubungi',
@@ -840,17 +886,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 child: SizedBox(
                   height: 40,
                   child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pushNamed(
-                        context,
-                        '/dashboard',
-                        arguments: {
-                          'openChatbot': true,
-                          'courierName': 'Pak Budi Santoso',
-                          'orderId': _orderId,
-                        },
-                      );
-                    },
+                    onPressed: _openCourierWhatsApp,
                     icon: const Icon(Icons.chat_bubble_outline, size: 17),
                     label: const Text(
                       'Chat Kurir',
@@ -1136,7 +1172,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             child: Row(
               children: [
                 Image.asset(
-                  'assets/images/aqua_19l.png',
+                  'assets/images/Aqua.png',
                   width: 44,
                   height: 48,
                   fit: BoxFit.contain,

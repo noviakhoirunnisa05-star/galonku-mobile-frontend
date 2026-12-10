@@ -1,4 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../../../core/api/api_config.dart';
+import '../../../../core/api/cart_service.dart';
 
 class ChatMessage {
   final String text;
@@ -29,6 +33,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   final ScrollController _scrollController = ScrollController();
 
   late List<ChatMessage> _messages;
+  String _userAddress = 'Kost Sakura, Kamar 204';
+  bool _isTyping = false;
 
   @override
   void initState() {
@@ -38,21 +44,39 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         text:
             'Halo Kak! 👋 Ada yang bisa GalonKu Bot bantu hari ini? Mau pesan ulang galon, cek status kurir, atau tanya rekomendasi air mineral berkualitas?',
         isUser: false,
-        time: '09:41 AM',
+        time: _currentTimeString(),
       ),
       ChatMessage(
         text: 'Mau pesan 2 Aqua galon isi ulang buat ke Kost Sakura kamar 204 dong',
         isUser: true,
-        time: '09:42 AM',
+        time: _currentTimeString(),
       ),
       ChatMessage(
         text:
             'Tentu! Saya sudah meracik ringkasan pesanan instan Kakak sesuai lokasi terdaftar:',
         isUser: false,
-        time: '09:42 AM',
+        time: _currentTimeString(),
         customCard: _buildQuickOrderCard(),
       ),
     ];
+    _loadUserAddress();
+  }
+
+  Future<void> _loadUserAddress() async {
+    final addr = await ApiConfig.getAddress();
+    final addrStr = addr?.toString() ?? '';
+    if (mounted && addrStr.isNotEmpty) {
+      setState(() {
+        _userAddress = addrStr;
+      });
+    }
+  }
+
+  String _currentTimeString() {
+    final now = DateTime.now();
+    final hour = now.hour.toString().padLeft(2, '0');
+    final minute = now.minute.toString().padLeft(2, '0');
+    return '$hour:$minute WIB';
   }
 
   @override
@@ -74,7 +98,24 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
-  void _sendMessage([String? textToSend]) {
+  String _generateSmartReply(String userMessage) {
+    final q = userMessage.toLowerCase();
+    if (q.contains('estimasi') || q.contains('lama') || q.contains('kurir')) {
+      return 'Estimasi pengantaran kurir GalonKu rata-rata 20–35 menit untuk jarak ≤ 3 km dari depot terdekat. Kakak juga bisa pantau posisi kurir secara langsung di menu Tracking Pesanan ya!';
+    }
+    if (q.contains('cod') || q.contains('bayar') || q.contains('qris')) {
+      return 'Bisa banget Kak! GalonKu mendukung pembayaran Tunai saat tiba (COD) maupun QRIS instan (GoPay, OVO, DANA, ShopeePay, dan Mobile Banking).';
+    }
+    if (q.contains('aqua') || q.contains('le minerale') || q.contains('beda')) {
+      return 'Aqua 19L menggunakan sistem tukar galon isi ulang yang disterilisasi higienis di depot resmi (Rp 20.000). Sedangkan Le Minerale 15L memakai galon sekali pakai bersegel pabrik (Rp 22.000), praktis tanpa perlu tukar galon kosong.';
+    }
+    if (q.contains('pesan') || q.contains('order') || q.contains('galon')) {
+      return 'Siap Kak! Silakan klik tombol "Pesan Sekarang" pada kartu rincian di atas atau pilih jumlah galon yang diinginkan di halaman Produk.';
+    }
+    return 'Siap Kak! Pesan Kakak sudah diteruskan ke layanan pelanggan & kurir GalonKu. Ada lagi yang bisa kami bantu?';
+  }
+
+  Future<void> _sendMessage([String? textToSend]) async {
     final text = textToSend ?? _messageController.text.trim();
     if (text.isEmpty) return;
 
@@ -83,28 +124,66 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         ChatMessage(
           text: text,
           isUser: true,
-          time: '09:43 AM',
+          time: _currentTimeString(),
         ),
       );
+      _isTyping = true;
     });
 
     _messageController.clear();
     _scrollToBottom();
 
-    Future.delayed(const Duration(milliseconds: 1000), () {
-      if (mounted) {
-        setState(() {
-          _messages.add(
-            ChatMessage(
-              text: 'Siap Kak! Ada lagi yang bisa GalonKu Bot bantu untuk pesananmu?',
-              isUser: false,
-              time: '09:43 AM',
-            ),
-          );
-        });
-        _scrollToBottom();
+    String replyText = _generateSmartReply(text);
+    bool attachOrderCard = text.toLowerCase().contains('pesan 2');
+
+    try {
+      final token = await ApiConfig.getToken();
+      final response = await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/chatbot'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null && token.toString().isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'message': text}),
+          )
+          .timeout(const Duration(seconds: 6));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final serverReply = data['reply'] ?? data['message'] ?? data['response'];
+        if (serverReply != null && serverReply.toString().trim().isNotEmpty) {
+          replyText = serverReply.toString();
+        }
       }
+    } catch (_) {}
+
+    if (!mounted) return;
+    setState(() {
+      _isTyping = false;
+      _messages.add(
+        ChatMessage(
+          text: replyText,
+          isUser: false,
+          time: _currentTimeString(),
+          customCard: attachOrderCard ? _buildQuickOrderCard() : null,
+        ),
+      );
     });
+    _scrollToBottom();
+  }
+
+  Future<void> _processQuickOrderCheckout() async {
+    await CartService.addToCart(
+      productId: '1',
+      name: 'Aqua Galon Isi Ulang 19L',
+      price: 20000,
+      qty: 2,
+      image: 'assets/images/Aqua.png',
+    );
+    if (!mounted) return;
+    Navigator.pushNamed(context, '/checkout');
   }
 
   void _scrollToBottom() {
@@ -128,7 +207,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/dashboard');
+            }
+          },
         ),
         title: Row(
           children: [
@@ -143,7 +228,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 child: Image.asset(
                   'assets/images/login-galonku.png',
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => const Icon(
+                  errorBuilder: (_, _, _) => const Icon(
                     Icons.smart_toy,
                     color: primaryBlue,
                     size: 20,
@@ -165,13 +250,12 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16.0),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: Colors.grey.shade200,
-              backgroundImage: const AssetImage('assets/images/Profile.png'),
-              child: const Align(
-                alignment: Alignment.bottomRight,
-                child: Icon(Icons.person, size: 20, color: primaryBlue),
+            child: GestureDetector(
+              onTap: () => Navigator.pushNamed(context, '/profile'),
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: Colors.grey.shade200,
+                child: const Icon(Icons.person, size: 20, color: primaryBlue),
               ),
             ),
           ),
@@ -207,6 +291,21 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     ),
                     const SizedBox(height: 16),
                     ..._messages.map((msg) => _buildMessageBubble(msg)),
+                    if (_isTyping)
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: EdgeInsets.only(left: 40, bottom: 12),
+                          child: Text(
+                            'GalonKu Bot sedang mengetik...',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -286,7 +385,19 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.grey, size: 20),
-            onPressed: () => _showNotification('Memuat ulang percakapan AI...'),
+            onPressed: () {
+              setState(() {
+                _messages = [
+                  ChatMessage(
+                    text:
+                        'Halo Kak! 👋 Percakapan sudah dimuat ulang. Ada yang bisa GalonKu Bot bantu?',
+                    isUser: false,
+                    time: _currentTimeString(),
+                  ),
+                ];
+              });
+              _showNotification('Percakapan AI dimuat ulang');
+            },
           ),
         ],
       ),
@@ -426,7 +537,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     child: Image.asset(
                       'assets/images/Aqua.png',
                       fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) =>
+                      errorBuilder: (_, _, _) =>
                           const Icon(Icons.water_drop, color: primaryBlue),
                     ),
                   ),
@@ -490,20 +601,20 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Padding(
-                  padding: EdgeInsets.only(left: 20),
+                Padding(
+                  padding: const EdgeInsets.only(left: 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Kost Sakura, Kamar 204',
-                        style: TextStyle(
+                        _userAddress,
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                           color: Colors.black87,
                         ),
                       ),
-                      Text(
+                      const Text(
                         'Jl. Cempaka No. 12, Kel. Menteng',
                         style: TextStyle(fontSize: 10, color: Colors.grey),
                       ),
@@ -570,9 +681,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             width: double.infinity,
             height: 42,
             child: ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pushNamed(context, '/checkout');
-              },
+              onPressed: _processQuickOrderCheckout,
               icon: const Icon(Icons.shopping_cart_outlined, size: 16, color: Colors.white),
               label: const Text(
                 'Pesan Sekarang',

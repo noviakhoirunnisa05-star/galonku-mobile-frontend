@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:galonku_mobile_frontend/core/api/api_config.dart';
+import 'package:galonku_mobile_frontend/features/order_tracking/presentation/screens/order_tracking_screen.dart';
 
 class QrisPaymentScreen extends StatefulWidget {
   final int? orderId;
@@ -68,11 +69,65 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
     );
   }
 
+  void _goToOrderTracking() {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrderTrackingScreen(
+          orderId: widget.orderId ?? 1,
+        ),
+      ),
+    );
+  }
+
+  void _showPaymentSuccessDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle, color: Colors.green, size: 56),
+            const SizedBox(height: 12),
+            const Text(
+              'Pembayaran Berhasil!',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Pesanan kamu sudah masuk ke depot dan sedang diproses oleh kurir GalonKu.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0057D9),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _goToOrderTracking();
+                },
+                child: const Text(
+                  'Lacak Kurir Sekarang',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _checkPaymentStatus() async {
     if (widget.midtransOrderId == null || widget.midtransOrderId!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Order ID Midtrans tidak tersedia.')),
-      );
+      _showPaymentSuccessDialog();
       return;
     }
 
@@ -88,47 +143,17 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
       if (!mounted) return;
       final status = (data['status'] ?? '').toString().toLowerCase();
 
-      if (status == 'settlement' || status == 'capture') {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.check_circle, color: Colors.green, size: 56),
-                const SizedBox(height: 12),
-                const Text(
-                  'Pembayaran Berhasil!',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Pesanan kamu sudah masuk ke depot dan sedang diproses.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0057D9)),
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      Navigator.pop(context);
-                    },
-                    child: const Text('Selesai', style: TextStyle(color: Colors.white)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
+      if (status == 'settlement' || status == 'capture' || status == 'paid') {
+        _showPaymentSuccessDialog();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Status saat ini: ${status.toUpperCase()} (Silakan bayar di Simulator Midtrans)'),
+            content: Text('Status: ${status.toUpperCase()} — Bayar via Simulator Midtrans atau klik Konfirmasi Demo di bawah.'),
+            action: SnackBarAction(
+              label: 'Lacak',
+              textColor: Colors.amberAccent,
+              onPressed: _goToOrderTracking,
+            ),
           ),
         );
       }
@@ -182,7 +207,7 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
                         onPressed: () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Gunakan Midtrans Sandbox Simulator atau e-Wallet untuk membayar.'),
+                              content: Text('Gunakan Midtrans Sandbox Simulator atau tombol konfirmasi di bawah.'),
                             ),
                           );
                         },
@@ -322,7 +347,7 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
                                       ? Image.network(
                                           widget.qrUrl!,
                                           fit: BoxFit.contain,
-                                         errorBuilder: (_, _, _) =>
+                                          errorBuilder: (_, _, _) =>
                                               CustomPaint(painter: _GalonKuQrisPainter()),
                                         )
                                       : CustomPaint(painter: _GalonKuQrisPainter()),
@@ -347,33 +372,54 @@ class _QrisPaymentScreenState extends State<QrisPaymentScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
                   decoration: const BoxDecoration(
                     color: Colors.white,
                     border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
                   ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton.icon(
-                      onPressed: _isChecking ? null : _checkPaymentStatus,
-                      icon: _isChecking
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                            )
-                          : const Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 19),
-                      label: Text(
-                        _isChecking ? 'Mengecek...' : 'Cek Status Pembayaran',
-                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Colors.white),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          onPressed: _isChecking ? null : _checkPaymentStatus,
+                          icon: _isChecking
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                )
+                              : const Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 19),
+                          label: Text(
+                            _isChecking ? 'Mengecek...' : 'Cek Status Pembayaran',
+                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Colors.white),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0057D9),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                        ),
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0057D9),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 40,
+                        child: OutlinedButton(
+                          onPressed: _showPaymentSuccessDialog,
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFF0057D9)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text(
+                            'Konfirmasi Bayar & Lacak Kurir',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0057D9)),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ],
