@@ -18,7 +18,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final TextEditingController _aiController = TextEditingController();
 
   int _selectedCategoryIndex = 0;
-  int _selectedNavIndex = 0;
+  final int _selectedNavIndex = 0;
   String _searchQuery = '';
 
   List<ProductModel> _latestProducts = [];
@@ -53,6 +53,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() {
       _productsFuture = _loadAndCacheProducts();
     });
+  }
+
+  void _navigateSafely(String routeName, {Object? arguments}) {
+    try {
+      Navigator.pushNamed(context, routeName, arguments: arguments);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Rute $routeName belum terdaftar di main.dart'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   int get _totalCartQty {
@@ -118,6 +131,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _cartItems[item.id] = nextQty;
       }
     });
+  }
+
+  void _openChatbot({String? initialPrompt}) {
+    _navigateSafely('/chatbot', arguments: initialPrompt);
   }
 
   void _openCartSheet() {
@@ -236,13 +253,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ? null
                           : () {
                               Navigator.pop(sheetContext);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Siap lanjut checkout (${_formatRupiah(_totalCartPrice)})',
-                                  ),
-                                ),
-                              );
+                              _navigateSafely('/checkout');
                             },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _primaryBlue,
@@ -463,19 +474,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           const Spacer(),
-          const Text(
-            'Rosi',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1E293B),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => _navigateSafely('/profile'),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Row(
+                  children: [
+                    Text(
+                      'Profil',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1E293B),
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: Color(0xFFDBEAFE),
+                      child: Icon(Icons.person, size: 18, color: _primaryBlue),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          const CircleAvatar(
-            radius: 16,
-            backgroundColor: Color(0xFFDBEAFE),
-            child: Icon(Icons.person, size: 18, color: _primaryBlue),
           ),
         ],
       ),
@@ -580,10 +605,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Row(
                   children: [
                     Icon(Icons.verified, size: 15, color: _primaryBlue),
@@ -669,24 +694,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                     ),
                     Text(
-                      'Asisten Cerdas Pesan Air',
+                      'Asisten Cerdas Pesan Air • Ketuk Buka AI',
                       style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF1FF),
+              Material(
+                color: const Color(0xFFEAF1FF),
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
                   borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  '✦ Pesan 24/7',
-                  style: TextStyle(
-                    color: _primaryBlue,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                  onTap: () => _openChatbot(),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(
+                      '✦ Buka AI',
+                      style: TextStyle(
+                        color: _primaryBlue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -732,6 +761,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   child: TextField(
                     controller: _aiController,
+                    onSubmitted: (val) {
+                      final text = val.trim();
+                      _aiController.clear();
+                      _openChatbot(initialPrompt: text.isEmpty ? null : text);
+                    },
                     decoration: const InputDecoration(
                       hintText: 'Tanya AI atau ketik pesanan galonmu...',
                       hintStyle: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
@@ -750,7 +784,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 child: IconButton(
                   icon: const Icon(Icons.send, color: Colors.white, size: 18),
-                  onPressed: () => _aiController.clear(),
+                  onPressed: () {
+                    final text = _aiController.text.trim();
+                    _aiController.clear();
+                    _openChatbot(initialPrompt: text.isEmpty ? null : text);
+                  },
                 ),
               ),
             ],
@@ -765,6 +803,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onPressed: () {
         if (_latestProducts.isNotEmpty) {
           _addToCart(_latestProducts.first, qty: label.contains('2') ? 2 : 1);
+        } else {
+          _openChatbot(initialPrompt: label);
         }
       },
       style: OutlinedButton.styleFrom(
@@ -784,14 +824,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: const [
-            Text(
+          children: [
+            const Text(
               'Kategori Air',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
             ),
-            Text(
-              'Lihat Semua',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _primaryBlue),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => _navigateSafely('/products'),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    'Lihat Semua',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _primaryBlue),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -833,9 +882,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
+        const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
+          children: [
             Text(
               'Paling Sering Dipesan',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
@@ -1087,7 +1136,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           TextButton(
-            onPressed: () => setState(() => _selectedNavIndex = 2),
+            onPressed: () => _navigateSafely('/tracking'),
             style: TextButton.styleFrom(
               backgroundColor: const Color(0xFFEAF1FF),
               foregroundColor: _primaryBlue,
@@ -1103,7 +1152,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildBottomNav() {
     return BottomNavigationBar(
       currentIndex: _selectedNavIndex,
-      onTap: (index) => setState(() => _selectedNavIndex = index),
+      onTap: (index) {
+        if (index == 0) return;
+        if (index == 1) {
+          _navigateSafely('/products');
+        } else if (index == 2) {
+          _navigateSafely('/history');
+        } else if (index == 3) {
+          _navigateSafely('/profile');
+        }
+      },
       type: BottomNavigationBarType.fixed,
       selectedItemColor: _primaryBlue,
       unselectedItemColor: const Color(0xFF64748B),

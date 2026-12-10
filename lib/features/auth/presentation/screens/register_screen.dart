@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/api/auth_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -19,9 +20,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _confirmPasswordController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
 
-  // State Toggle Password
+  // State Toggle Password & Loading
   bool _isPasswordObscured = true;
   bool _isConfirmPasswordObscured = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -45,17 +47,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  void _handleRegister() {
-    FocusScope.of(context).unfocus(); // Sembunyikan keyboard
-    if (_formKey.currentState!.validate()) {
-      _showNotification('Registrasi Berhasil! Mengalihkan ke Checkout...');
-      Future.delayed(const Duration(milliseconds: 1200), () {
-        if (mounted) {
-          Navigator.pushReplacementNamed(context, '/checkout');
-        }
-      });
-    } else {
+  Future<void> _handleRegister() async {
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) {
       _showNotification('Harap lengkapi semua data dengan benar!', isError: true);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await AuthService.register(
+        name: _nameController.text.trim(),
+        phone: _phoneController.text.trim(),
+        password: _passwordController.text,
+        address: _addressController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      if (result['success'] == true) {
+        _showNotification(result['message'] ?? 'Registrasi Berhasil! Silakan Login.');
+        await Future.delayed(const Duration(milliseconds: 900));
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, '/login');
+      } else {
+        _showNotification(
+          result['message'] ?? 'Registrasi gagal, periksa data Anda.',
+          isError: true,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showNotification('Gagal terhubung ke server: $e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -259,7 +287,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       InkWell(
                         borderRadius: BorderRadius.circular(6),
                         onTap: () {
-                          _showNotification('Membuka Peta Google Maps untuk Pin Lokasi...');
+                          _showNotification('Silakan ketik alamat lengkap Anda di kolom bawah.');
                         },
                         child: const Padding(
                           padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -322,7 +350,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   SizedBox(
                     height: 52,
                     child: ElevatedButton(
-                      onPressed: _handleRegister,
+                      onPressed: _isLoading ? null : _handleRegister,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryBlue,
                         elevation: 0,
@@ -330,15 +358,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      child: const Text(
-                        'DAFTAR',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2.5,
+                              ),
+                            )
+                          : const Text(
+                              'DAFTAR',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -356,7 +393,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       InkWell(
                         onTap: () {
-                          _showNotification('Membuka Halaman Login...');
+                          Navigator.pushReplacementNamed(context, '/login');
                         },
                         child: const Text(
                           'Masuk di sini',
