@@ -28,10 +28,11 @@ class ProductModel {
       final imgStr = rawImage.toString();
       if (imgStr.startsWith('http://') || imgStr.startsWith('https://')) {
         resolvedImage = imgStr;
-      } else if (imgStr.startsWith('/')) {
-        resolvedImage = 'http://localhost:5000$imgStr';
-      } else {
-        resolvedImage = 'http://localhost:5000/$imgStr';
+    if (imgStr.startsWith('/')) {
+  resolvedImage = 'https://galonku-web-backend-production.up.railway.app$imgStr';
+} else {
+  resolvedImage = 'https://galonku-web-backend-production.up.railway.app/$imgStr';
+}
       }
     }
 
