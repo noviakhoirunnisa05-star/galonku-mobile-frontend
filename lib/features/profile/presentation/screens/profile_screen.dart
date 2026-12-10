@@ -1,4 +1,7 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/api/api_config.dart';
 import '../../../../core/api/profile_service.dart';
@@ -16,7 +19,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _addressController;
 
   String _displayName = 'Pengguna GalonKu';
-  String _avatarUrl = '';
+  String _avatarData = '';
+  Uint8List? _avatarBytes;
   bool _isLoading = true;
   bool _isSaving = false;
   int _currentIndex = 3;
@@ -33,50 +37,92 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadProfile() async {
     final result = await ProfileService.getProfile();
     if (!mounted) return;
-    final data = (result['data'] ?? {}) as Map<String, dynamic>;
+    final data = (result['data'] ?? {}) as Map;
+    final rawAvatar = data['avatar']?.toString() ?? '';
+
+    Uint8List? decodedBytes;
+    if (rawAvatar.startsWith('data:image')) {
+      try {
+        final base64Part = rawAvatar.split(',').last;
+        decodedBytes = base64Decode(base64Part);
+      } catch (_) {}
+    }
+
     setState(() {
       _displayName = data['name']?.toString() ?? 'Pengguna GalonKu';
       _nameController.text = _displayName;
       _phoneController.text = data['phone']?.toString() ?? '';
       _addressController.text = data['address']?.toString() ??
           'Kost Sakura, Kamar 204, Jl. Kemang Timur No. 12';
-      _avatarUrl = data['avatar']?.toString() ?? '';
+      _avatarData = rawAvatar;
+      _avatarBytes = decodedBytes;
       _isLoading = false;
     });
   }
 
-  Future<void> _saveProfile() async {
+  Future<Uint8List> _compressImageBytes(Uint8List rawBytes) async {
+    try {
+      final codec = await ui.instantiateImageCodec(
+        rawBytes,
+        targetWidth: 256,
+      );
+      final frame = await codec.getNextFrame();
+      final byteData =
+          await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData != null) {
+        return byteData.buffer.asUint8List();
+      }
+    } catch (_) {}
+    return rawBytes;
+  }
+
+  Future<void> _saveProfile({bool showToast = true}) async {
     setState(() => _isSaving = true);
     final result = await ProfileService.updateProfile(
       name: _nameController.text.trim(),
       phone: _phoneController.text.trim(),
       address: _addressController.text.trim(),
+      avatarBase64: _avatarData,
     );
     if (!mounted) return;
     setState(() {
       _isSaving = false;
-      if (result['success'] == true) {
+      if (result['success'] == true && _nameController.text.trim().isNotEmpty) {
         _displayName = _nameController.text.trim();
       }
     });
-    _showNotification(
-      result['message']?.toString() ?? 'Perubahan profil disimpan',
-      isError: result['success'] != true,
-    );
+    if (showToast) {
+      _showNotification(
+        result['message']?.toString() ?? 'Perubahan profil disimpan',
+        isError: result['success'] != true,
+      );
+    }
   }
 
   Future<void> _pickAvatar() async {
     try {
       final picker = ImagePicker();
       final picked = await picker.pickImage(source: ImageSource.gallery);
-      if (picked != null && mounted) {
-        setState(() {
-          _avatarUrl = picked.path;
-        });
-        _showNotification('Foto profil dipilih. Klik SIMPAN PERUBAHAN untuk menyimpan.');
+      if (picked == null) return;
+
+      final rawBytes = await picked.readAsBytes();
+      final compressedBytes = await _compressImageBytes(rawBytes);
+      final base64Str = 'data:image/png;base64,${base64Encode(compressedBytes)}';
+
+      if (!mounted) return;
+      setState(() {
+        _avatarBytes = compressedBytes;
+        _avatarData = base64Str;
+      });
+
+      await _saveProfile(showToast: false);
+      if (mounted) {
+        _showNotification('Foto profil berhasil diganti & disimpan!');
       }
-    } catch (_) {
-      _showNotification('Gagal membuka galeri foto', isError: true);
+    } catch (e) {
+      if (mounted) {
+        _showNotification('Gagal memilih foto: $e', isError: true);
+      }
     }
   }
 
@@ -101,15 +147,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               setState(() {
                 _addressController.text = tempController.text.trim();
               });
               Navigator.of(ctx).pop();
+              await _saveProfile();
             },
-            child: const Text('Terapkan'),
+            child: const Text('Simpan'),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAvatarWidget() {
+    if (_avatarBytes != null) {
+      return Image.memory(
+        _avatarBytes!,
+        key: ValueKey(_avatarBytes!.length),
+        width: 100,
+        height: 100,
+        fit: BoxFit.cover,
+      );
+    }
+    if (_avatarData.startsWith('http')) {
+      return Image.network(
+        _avatarData,
+        width: 100,
+        height: 100,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Image.asset(
+          'assets/images/profile.png',
+          width: 100,
+          height: 100,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+    return Image.asset(
+      'assets/images/profile.png',
+      width: 100,
+      height: 100,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const Icon(
+        Icons.person,
+        size: 50,
+        color: Color(0xFF0061D5),
       ),
     );
   }
@@ -123,6 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showNotification(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -182,19 +267,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Center(
                       child: Column(
                         children: [
-                          Stack(
-                            alignment: Alignment.bottomRight,
-                            children: [
-                              CircleAvatar(
-                                radius: 50,
-                                backgroundColor: Colors.grey.shade300,
-                                backgroundImage: _avatarUrl.startsWith('http')
-                                    ? NetworkImage(_avatarUrl) as ImageProvider
-                                    : const AssetImage('assets/images/Profile.png'),
-                              ),
-                              InkWell(
-                                onTap: _pickAvatar,
-                                child: Container(
+                          GestureDetector(
+                            onTap: _pickAvatar,
+                            child: Stack(
+                              alignment: Alignment.bottomRight,
+                              children: [
+                                Container(
+                                  width: 100,
+                                  height: 100,
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.shade300,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 3,
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: _buildAvatarWidget(),
+                                  ),
+                                ),
+                                Container(
                                   padding: const EdgeInsets.all(6),
                                   decoration: const BoxDecoration(
                                     color: primaryBlue,
@@ -206,10 +299,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     color: Colors.white,
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: _pickAvatar,
+                            child: const Text(
+                              'Pilih Foto dari Perangkat',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: primaryBlue,
+                              ),
+                            ),
+                          ),
                           Text(
                             _displayName,
                             style: const TextStyle(
@@ -229,7 +333,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     Container(
                       decoration: BoxDecoration(
                         color: Colors.white,
@@ -257,6 +361,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const SizedBox(height: 8),
                           TextFormField(
                             controller: _nameController,
+                            onChanged: (val) {
+                              if (val.trim().isNotEmpty) {
+                                setState(() => _displayName = val.trim());
+                              }
+                            },
                             decoration: InputDecoration(
                               prefixIcon: const Icon(Icons.person_outline, size: 20),
                               filled: true,
@@ -290,7 +399,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           TextFormField(
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
+                            onChanged: (_) => setState(() {}),
                             decoration: InputDecoration(
+                              hintText: 'Contoh: 081234567890',
                               prefixIcon: const Icon(Icons.phone_outlined, size: 20),
                               filled: true,
                               fillColor: const Color(0xFFF8F9FA),
@@ -377,7 +488,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  '$_displayName • ${_phoneController.text}',
+                                  _phoneController.text.trim().isEmpty
+                                      ? _displayName
+                                      : '$_displayName • ${_phoneController.text.trim()}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Colors.grey.shade700,
@@ -400,7 +513,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
-                              onPressed: _isSaving ? null : _saveProfile,
+                              onPressed: _isSaving ? null : () => _saveProfile(),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: primaryBlue,
                                 padding: const EdgeInsets.symmetric(vertical: 16),
@@ -509,7 +622,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () async {
                 Navigator.of(ctx).pop();
                 await ApiConfig.clearSession();
-                if (!mounted) return;
+                if (!context.mounted) return;
                 Navigator.pushNamedAndRemoveUntil(
                     context, '/login', (route) => false);
               },

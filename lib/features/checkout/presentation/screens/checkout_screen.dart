@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import '../../../../core/api/cart_service.dart';
+import '../../../../core/api/order_service.dart';
+import '../../../../core/api/profile_service.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -11,28 +14,318 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   static const Color primaryBlue = Color(0xFF0061D5);
   static const Color lightBgColor = Color(0xFFF4F7FF);
 
-  String _selectedPaymentMethod = 'qris';
+  List _orderItems = [];
+  String _recipientName = 'Budi';
+  String _recipientPhone = '0812-3456-7890';
+  String _addressTitle = 'Kost Sakura, Kamar 204';
+  String _addressDetail =
+      'Jl. Melati No. 12, RT 03 / RW 02, Kebayoran Baru, Jakarta Selatan 12160';
+  String _deliveryNote =
+      'Taruh di depan pintu kamar 204 lantai 2, ketuk 2x jika galon sudah ditaruh.';
+  String _deliveryMethod = 'Drop Off (Diantar Kurir)';
+  int _shippingFee = 5000;
+  static const int _appServiceFee = 1000;
 
-  final TextEditingController _noteController = TextEditingController(
-    text: 'Taruh di depan pintu kamar 204 lantai 2, ketuk 2x jika galon sudah ditaruh.',
-  );
+  String _selectedPayment = 'QRIS';
+  bool _isLoading = true;
+  bool _isSubmitting = false;
+  bool _isInitialized = false;
 
   @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_isInitialized) return;
+    _isInitialized = true;
+    _initCheckoutData();
   }
 
-  void _showNotification(String message, {bool isError = false}) {
+  /// Pick Up = Ambil sendiri di depot (Gratis / tanpa ongkir)
+  /// Drop Off = Diantar kurir ke alamat (Ada ongkir Rp 5.000)
+  bool _isPickUpSelf(String method) {
+    final lower = method.toLowerCase();
+    return lower.contains('pick up') ||
+        lower.contains('pickup') ||
+        lower.contains('ambil sendiri') ||
+        lower.contains('self');
+  }
+
+  bool get _isSelfPickup => _isPickUpSelf(_deliveryMethod);
+
+  Future<void> _initCheckoutData() async {
+    try {
+      final prof = await ProfileService.getProfile();
+      final pData = (prof['data'] ?? {}) as Map;
+      if (pData['name'] != null && pData['name'].toString().isNotEmpty) {
+        _recipientName = pData['name'].toString();
+      }
+      if (pData['phone'] != null && pData['phone'].toString().isNotEmpty) {
+        _recipientPhone = pData['phone'].toString();
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    final args = ModalRoute.of(context)?.settings.arguments;
+
+    if (args is Map &&
+        args['items'] is List &&
+        (args['items'] as List).isNotEmpty) {
+      final rawList = args['items'] as List;
+      final parsedItems = rawList.map((e) {
+        final m = Map.from(e as Map);
+        final qty = (m['quantity'] ?? m['qty'] ?? 1) as int;
+        final unitPrice = (m['unitPrice'] ?? m['price'] ?? 20000) as int;
+        return {
+          'id': m['id']?.toString() ?? '1',
+          'productId': m['productId']?.toString() ?? '1',
+          'title': m['title']?.toString() ??
+              m['name']?.toString() ??
+              'Aqua Galon Isi Ulang 19L',
+          'subtitle': m['subtitle']?.toString() ??
+              m['variant']?.toString() ??
+              'Refill / Tukar Galon Kosong',
+          'unitPrice': unitPrice,
+          'quantity': qty,
+          'totalPrice': unitPrice * qty,
+          'imagePath': m['imagePath']?.toString() ??
+              m['image']?.toString() ??
+              'assets/images/Aqua.png',
+        };
+      }).toList();
+
+      final methodFromArgs =
+          args['deliveryMethod']?.toString() ?? _deliveryMethod;
+      final selfPickup = _isPickUpSelf(methodFromArgs);
+      final feeFromArgs = (args['shippingFee'] as num?)?.toInt();
+
+      setState(() {
+        _orderItems = parsedItems;
+        _addressTitle = args['addressTitle']?.toString() ?? _addressTitle;
+        _addressDetail = args['addressDetail']?.toString() ?? _addressDetail;
+        _deliveryMethod = methodFromArgs;
+        _shippingFee = selfPickup
+            ? 0
+            : ((feeFromArgs != null && feeFromArgs > 0) ? feeFromArgs : 5000);
+        _isLoading = false;
+      });
+      return;
+    }
+
+    final cartRes = await CartService.getCart();
+    final List cartItems = cartRes['items'] ?? [];
+    if (!mounted) return;
+
+    setState(() {
+      _orderItems = cartItems.map((item) {
+        final m = Map.from(item as Map);
+        final qty = (m['qty'] ?? m['quantity'] ?? 1) as int;
+        final price = (m['price'] ?? m['unitPrice'] ?? 20000) as int;
+        return {
+          'id': m['id']?.toString() ?? '1',
+          'productId': m['productId']?.toString() ?? '1',
+          'title': m['name']?.toString() ??
+              m['title']?.toString() ??
+              'Aqua Galon Isi Ulang 19L',
+          'subtitle': m['variant']?.toString() ?? 'Refill / Tukar Galon Kosong',
+          'unitPrice': price,
+          'quantity': qty,
+          'totalPrice': price * qty,
+          'imagePath': m['image']?.toString() ?? 'assets/images/Aqua.png',
+        };
+      }).toList();
+      _shippingFee = _isSelfPickup ? 0 : 5000;
+      _isLoading = false;
+    });
+  }
+
+  int get _subtotal => _orderItems.fold(
+        0,
+        (sum, item) => sum + ((item['totalPrice'] as num?)?.toInt() ?? 0),
+      );
+
+  int get _totalGalon => _orderItems.fold(
+        0,
+        (sum, item) => sum + ((item['quantity'] as num?)?.toInt() ?? 1),
+      );
+
+  int get _activeDeliveryFee => _isSelfPickup ? 0 : _shippingFee;
+
+  int get _grandTotal => _subtotal + _activeDeliveryFee + _appServiceFee;
+
+  String _formatPrice(int amount) {
+    return amount.toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]}.',
+        );
+  }
+
+  void _showNotification(String msg, {bool isError = false}) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(msg),
         backgroundColor: isError ? Colors.red : primaryBlue,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
       ),
     );
+  }
+
+  void _showEditAddressDialog() {
+    final titleCtrl = TextEditingController(text: _addressTitle);
+    final detailCtrl = TextEditingController(text: _addressDetail);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Ubah Alamat Pengantaran',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nama Tempat / Kost',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: detailCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Alamat Lengkap',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: primaryBlue),
+            onPressed: () {
+              setState(() {
+                if (titleCtrl.text.trim().isNotEmpty) {
+                  _addressTitle = titleCtrl.text.trim();
+                }
+                if (detailCtrl.text.trim().isNotEmpty) {
+                  _addressDetail = detailCtrl.text.trim();
+                }
+              });
+              Navigator.pop(ctx);
+              _showNotification('Alamat diperbarui');
+            },
+            child: const Text('Simpan', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditNoteDialog() {
+    final noteCtrl = TextEditingController(text: _deliveryNote);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Catatan Pengantaran',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        content: TextField(
+          controller: noteCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Tulis catatan untuk kurir...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: primaryBlue),
+            onPressed: () {
+              setState(() {
+                _deliveryNote = noteCtrl.text.trim();
+              });
+              Navigator.pop(ctx);
+            },
+            child: const Text('Simpan', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _submitOrder() async {
+    if (_orderItems.isEmpty) {
+      _showNotification('Tidak ada produk di pesanan', isError: true);
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    final productSummary = _orderItems
+        .map((e) => '${e['quantity']}× ${e['title']}')
+        .join(', ');
+
+    final typedItems = _orderItems.map((e) {
+      final raw = e as Map;
+      return {
+        'id': raw['id']?.toString() ?? '1',
+        'productId': raw['productId']?.toString() ?? '1',
+        'title': raw['title']?.toString() ?? '',
+        'subtitle': raw['subtitle']?.toString() ?? '',
+        'unitPrice': raw['unitPrice'] ?? 0,
+        'quantity': raw['quantity'] ?? 1,
+        'totalPrice': raw['totalPrice'] ?? 0,
+        'imagePath': raw['imagePath']?.toString() ?? '',
+      };
+    }).toList();
+
+    final res = await OrderService.createOrder(
+      items: typedItems,
+      addressTitle: _addressTitle,
+      addressDetail: _addressDetail,
+      deliveryMethod: _deliveryMethod,
+      paymentMethod: _selectedPayment,
+      subtotal: _subtotal,
+      deliveryFee: _activeDeliveryFee,
+      totalAmount: _grandTotal,
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    final orderId = res['orderId']?.toString() ??
+        'GK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}';
+
+    final navArgs = {
+      'orderId': orderId,
+      'productName': productSummary,
+      'totalPrice': _grandTotal,
+      'paymentMethod': _selectedPayment,
+      'deliveryMethod': _deliveryMethod,
+      'address': '$_addressTitle, $_addressDetail',
+    };
+
+    if (_selectedPayment == 'QRIS' ||
+        _selectedPayment == 'GoPay' ||
+        _selectedPayment == 'BCA Virtual Account') {
+      Navigator.pushNamed(context, '/qris', arguments: navArgs);
+    } else {
+      Navigator.pushReplacementNamed(context, '/tracking', arguments: navArgs);
+    }
   }
 
   @override
@@ -41,11 +334,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       backgroundColor: lightBgColor,
       appBar: AppBar(
         backgroundColor: Colors.white,
-        elevation: 0,
+        elevation: 0.5,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.black87),
           onPressed: () {
-            _showNotification('Kembali ke Keranjang Belanja');
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/cart');
+            }
           },
         ),
         centerTitle: true,
@@ -54,68 +351,53 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           style: TextStyle(
             color: Colors.black87,
             fontWeight: FontWeight.bold,
-            fontSize: 18,
+            fontSize: 17,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.help_outline, color: Colors.black54),
-            onPressed: () {
-              _showNotification('Bantuan Checkout & Pembayaran');
-            },
+            icon:
+                const Icon(Icons.help_outline, color: Colors.black54, size: 20),
+            onPressed: () => _showNotification(
+                'Periksa rincian pesanan lalu klik Buat Pesanan'),
           ),
         ],
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Garis motif permen/garis pengiriman di atas
-            Container(
-              height: 4,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.redAccent,
-                    primaryBlue,
-                    Colors.redAccent,
-                    primaryBlue,
-                  ],
-                  stops: [0.25, 0.5, 0.75, 1.0],
-                ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              child: Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildAddressFigmaCard(),
+                          const SizedBox(height: 12),
+                          _buildDepotAndItemsFigmaCard(),
+                          const SizedBox(height: 12),
+                          _buildPaymentMethodFigmaCard(),
+                          const SizedBox(height: 12),
+                          _buildPaymentSummaryFigmaCard(),
+                          const SizedBox(height: 12),
+                          _buildSafetyGuaranteeBanner(),
+                          const SizedBox(height: 14),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _buildBottomCheckoutBar(),
+                ],
               ),
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildAddressCard(context),
-                    const SizedBox(height: 16),
-                    _buildOrderItemsCard(),
-                    const SizedBox(height: 16),
-                    _buildPaymentMethodsSection(),
-                    const SizedBox(height: 16),
-                    _buildPaymentSummaryCard(),
-                    const SizedBox(height: 16),
-                    _buildGuaranteeBanner(),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              ),
-            ),
-            _buildBottomActionBar(context),
-          ],
-        ),
-      ),
     );
   }
 
-  // 1. KARTU ALAMAT PENGIRIMAN
-  Widget _buildAddressCard(BuildContext context) {
+  Widget _buildAddressFigmaCard() {
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -127,115 +409,171 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () {
-              _showNotification('Pilih Alamat Pengiriman Lain');
-            },
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color.fromRGBO(0, 97, 213, 0.1),
-                    shape: BoxShape.circle,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 4,
+              width: double.infinity,
+              child: CustomPaint(painter: _EnvelopeStripePainter()),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: _showEditAddressDialog,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFEAF2FF),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.location_on_outlined,
+                            color: primaryBlue,
+                            size: 17,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      _addressTitle,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                        color: Colors.black87,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE6F0FF),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: const Text(
+                                      'Utama',
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryBlue,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '$_recipientName • $_recipientPhone',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _addressDetail,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade600,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.chevron_right,
+                          color: Colors.grey,
+                          size: 20,
+                        ),
+                      ],
+                    ),
                   ),
-                  child: const Icon(Icons.location_on_outlined, color: primaryBlue, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: _showEditNoteDialog,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F6FD),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Kost Sakura, Kamar 204',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: Colors.black87,
-                            ),
+                          const Icon(
+                            Icons.edit_note,
+                            size: 16,
+                            color: primaryBlue,
                           ),
                           const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color.fromRGBO(0, 97, 213, 0.12),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'Utama',
-                              style: TextStyle(
-                                color: primaryBlue,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
+                          Expanded(
+                            child: RichText(
+                              text: TextSpan(
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: Colors.grey.shade700,
+                                  height: 1.35,
+                                ),
+                                children: [
+                                  const TextSpan(
+                                    text: 'Catatan: ',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black87,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: _deliveryNote.isEmpty
+                                        ? 'Tambah catatan pengantaran...'
+                                        : '"$_deliveryNote"',
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Budi • 0812-3456-7890',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Jl. Melati No. 12, RT 04 / RW 02, Kebayoran Baru, Jakarta Selatan 12160',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.3),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right, color: Colors.grey.shade400),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          InkWell(
-            onTap: () => _showEditNoteDialog(context),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF2F6FF),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color.fromRGBO(0, 97, 213, 0.15)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.note_alt_outlined, color: primaryBlue, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Catatan: "${_noteController.text}"',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade800,
-                        fontStyle: FontStyle.italic,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.edit_outlined, color: primaryBlue, size: 14),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // 2. KARTU BARANG / PRODUK
-  Widget _buildOrderItemsCard() {
+  Widget _buildDepotAndItemsFigmaCard() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -253,381 +591,451 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(6),
+                width: 24,
+                height: 24,
                 decoration: BoxDecoration(
-                  color: const Color.fromRGBO(0, 97, 213, 0.1),
-                  borderRadius: BorderRadius.circular(8),
+                  color: primaryBlue,
+                  borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Icon(Icons.storefront, color: primaryBlue, size: 18),
+                child: const Icon(
+                  Icons.storefront,
+                  color: Colors.white,
+                  size: 14,
+                ),
               ),
               const SizedBox(width: 8),
               const Expanded(
                 child: Row(
                   children: [
-                    Text(
-                      'Depot GalonKu Resmi - Malang',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: Colors.black87,
+                    Flexible(
+                      child: Text(
+                        'Depot GalonKu Resmi - Malang',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12.5,
+                          color: Colors.black87,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     SizedBox(width: 4),
-                    Icon(Icons.check_circle, color: Colors.teal, size: 14),
+                    Icon(Icons.verified, color: Color(0xFF0EA5E9), size: 15),
                   ],
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.teal.shade50,
+                  color: const Color(0xFFE0F7FA),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Text(
                   'Resmi',
-                  style: TextStyle(color: Colors.teal, fontSize: 10, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0284C7),
+                  ),
                 ),
               ),
             ],
           ),
-          const Divider(height: 24),
+          const Divider(height: 20),
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _orderItems.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              final item = _orderItems[index];
+              final qty = (item['quantity'] as num?)?.toInt() ?? 1;
+              final unitPrice = (item['unitPrice'] as num?)?.toInt() ?? 20000;
+              final total =
+                  (item['totalPrice'] as num?)?.toInt() ?? (qty * unitPrice);
 
-          // Aqua Galon
-          _buildItemTile(
-            title: 'Aqua Galon Isi Ulang 19L',
-            subtitle: 'Refill / Tukar Galon Kosong',
-            qtyPrice: '2x @ Rp 20.000',
-            totalPrice: 'Rp 40.000',
-            imagePath: 'assets/images/Aqua.png',
-            fallbackIcon: Icons.water_drop,
-          ),
-          const SizedBox(height: 12),
-
-          // Le Minerale Galon (assets/images/leminerale.png)
-          _buildItemTile(
-            title: 'Le Minerale 15L',
-            subtitle: 'Galon Sekali Pakai (Tanpa Tukar)',
-            qtyPrice: '1x @ Rp 22.000',
-            totalPrice: 'Rp 22.000',
-            imagePath: 'assets/images/leminerale.png',
-            fallbackIcon: Icons.water_drop_outlined,
-          ),
-          const Divider(height: 24),
-          InkWell(
-            onTap: () {
-              _showNotification('Ubah Opsi Pengiriman');
-            },
-            child: Row(
-              children: [
-                Icon(Icons.local_shipping_outlined, color: Colors.teal.shade700, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Opsi Pengiriman: Kurir GalonKu Reguler',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey.shade800,
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
+                    child: Image.asset(
+                      item['imagePath']?.toString() ?? 'assets/images/Aqua.png',
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.water_drop,
+                        color: primaryBlue,
+                        size: 28,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item['title']?.toString() ?? '',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: Colors.black87,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Tiba Hari Ini, 14:30 - 15:30 WIB',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.sync,
+                              size: 12,
+                              color: Color(0xFF0284C7),
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                item['subtitle']?.toString() ??
+                                    'Refill / Tukar Galon Kosong',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: Color(0xFF0284C7),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${qty}x @ Rp ${_formatPrice(unitPrice)}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                            Text(
+                              'Rp ${_formatPrice(total)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
+                ],
+              );
+            },
+          ),
+          const Divider(height: 22),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                _isSelfPickup
+                    ? Icons.storefront_outlined
+                    : Icons.local_shipping_outlined,
+                color: primaryBlue,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _isSelfPickup
+                          ? 'Opsi Pengiriman: Pick Up (Ambil Sendiri)'
+                          : 'Opsi Pengiriman: Drop Off (Kurir GalonKu)',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11.5,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _isSelfPickup
+                          ? 'Ambil langsung di Depot GalonKu tanpa ongkir'
+                          : 'Tiba hari ini, 14:00 - 15:30 WIB',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  'Rp 5.000',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                    color: Colors.teal.shade700,
-                  ),
+              ),
+              Text(
+                _isSelfPickup
+                    ? 'Gratis'
+                    : 'Rp ${_formatPrice(_activeDeliveryFee)}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  color: Color(0xFF15803D),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildItemTile({
-    required String title,
-    required String subtitle,
-    required String qtyPrice,
-    required String totalPrice,
-    required String imagePath,
-    required IconData fallbackIcon,
-  }) {
-    return Row(
-      children: [
-        Container(
-          width: 54,
-          height: 54,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8F9FA),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.asset(
-              imagePath,
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
-                return Icon(fallbackIcon, color: primaryBlue, size: 26);
-              },
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(fontSize: 11, color: Colors.teal.shade700),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                qtyPrice,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-              ),
-            ],
-          ),
-        ),
-        Text(
-          totalPrice,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-        ),
-      ],
-    );
-  }
-
-  // 3. METODE PEMBAYARAN (Disesuaikan Presisi Figma)
-  Widget _buildPaymentMethodsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.payment_outlined, color: primaryBlue, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'Metode Pembayaran',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
-            ),
-            InkWell(
-              onTap: () {
-                _showNotification('Lihat Semua Metode Pembayaran');
-              },
-              child: const Text(
-                'Pilih Metode Lain>',
-                style: TextStyle(
-                  color: primaryBlue,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        
-        // QRIS
-        _buildPaymentOptionTile(
-          id: 'qris',
-          customIconWidget: _buildIconContainer(
-            child: const Icon(Icons.qr_code_scanner, color: primaryBlue, size: 20),
-          ),
-          title: 'QRIS',
-          subtitle: 'GoPay, OVO, Dana, BCA, dll • Scan QR Instan',
-        ),
-        const SizedBox(height: 10),
-
-        // GoPay
-        _buildPaymentOptionTile(
-          id: 'gopay',
-          customIconWidget: _buildIconContainer(
-            child: const Icon(Icons.account_balance_wallet_outlined, color: primaryBlue, size: 20),
-          ),
-          title: 'GoPay',
-          subtitle: 'Saldo Rp 145.000',
-          badgeText: 'Terpilih',
-        ),
-        const SizedBox(height: 10),
-
-        // BCA Virtual Account (Logo Tulisan BCA seperti di Figma)
-        _buildPaymentOptionTile(
-          id: 'bca_va',
-          customIconWidget: _buildIconContainer(
-            child: const Text(
-              'BCA',
-              style: TextStyle(
-                color: primaryBlue,
-                fontWeight: FontWeight.w900,
-                fontSize: 11,
-              ),
-            ),
-          ),
-          title: 'BCA Virtual Account',
-          subtitle: 'Konfirmasi instan otomatis',
-        ),
-        const SizedBox(height: 10),
-
-        // Bayar di Tempat / COD (Logo Oranye Tunai seperti di Figma)
-        _buildPaymentOptionTile(
-          id: 'cod',
-          customIconWidget: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Center(
-              child: Icon(Icons.payments_outlined, color: Color(0xFFE65100), size: 20),
-            ),
-          ),
-          title: 'Bayar di Tempat (COD Kurir)',
-          subtitle: 'Siapkan uang pas saat kurir tiba',
-        ),
-      ],
-    );
-  }
-
-  Widget _buildIconContainer({required Widget child}) {
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF2F6FF),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Center(child: child),
-    );
-  }
-
-  Widget _buildPaymentOptionTile({
-    required String id,
-    required Widget customIconWidget,
-    required String title,
-    required String subtitle,
-    String? badgeText,
-  }) {
-    final bool isSelected = _selectedPaymentMethod == id;
-
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _selectedPaymentMethod = id;
-        });
+  Widget _buildPaymentMethodFigmaCard() {
+    final paymentOptions = [
+      {
+        'id': 'QRIS',
+        'title': 'QRIS',
+        'subtitle': 'GoPay, OVO, DANA, BCA, dll • Scan QR Instan',
+        'badge': null,
+        'leadingType': 'qris',
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? primaryBlue : Colors.grey.shade200,
-            width: isSelected ? 2 : 1,
+      {
+        'id': 'GoPay',
+        'title': 'GoPay',
+        'subtitle': 'Saldo Rp 145.000',
+        'badge': 'Terpilih',
+        'leadingType': 'gopay',
+      },
+      {
+        'id': 'BCA Virtual Account',
+        'title': 'BCA Virtual Account',
+        'subtitle': 'Verifikasi otomatis instan',
+        'badge': null,
+        'leadingType': 'bca',
+      },
+      {
+        'id': 'Tunai (COD)',
+        'title': 'Bayar di Tempat (COD Kurir)',
+        'subtitle': _isSelfPickup
+            ? 'Bayar tunai langsung saat mengambil di depot'
+            : 'Siapkan uang pas saat kurir tiba',
+        'badge': null,
+        'leadingType': 'cod',
+      },
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color.fromRGBO(0, 0, 0, 0.04),
+            blurRadius: 8,
+            offset: Offset(0, 2),
           ),
-          boxShadow: [
-            if (isSelected)
-              const BoxShadow(
-                color: Color.fromRGBO(0, 97, 213, 0.08),
-                blurRadius: 6,
-                offset: Offset(0, 2),
-              ),
-          ],
-        ),
-        child: Row(
-          children: [
-            customIconWidget,
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      if (badgeText != null) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: primaryBlue,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            badgeText,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: primaryBlue,
+                    size: 18,
                   ),
-                  const SizedBox(height: 2),
+                  SizedBox(width: 6),
                   Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    'Metode Pembayaran',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                      color: Colors.black87,
+                    ),
                   ),
                 ],
               ),
-            ),
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected ? primaryBlue : Colors.grey.shade400,
-                  width: isSelected ? 6 : 2,
+              InkWell(
+                onTap: () => _showNotification(
+                    'Semua metode pembayaran tersedia di bawah'),
+                child: const Text(
+                  'Pilih Metode Lain>',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: primaryBlue,
+                  ),
                 ),
-                color: Colors.white,
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...paymentOptions.map((opt) {
+            final id = opt['id'] as String;
+            final isSelected = _selectedPayment == id;
+            final badgeText = opt['badge'];
+
+            return InkWell(
+              onTap: () => setState(() => _selectedPayment = id),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isSelected ? primaryBlue : Colors.grey.shade200,
+                    width: isSelected ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    _buildPaymentLogoBox(opt['leadingType'] as String),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  opt['title'] as String,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12.5,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                              ),
+                              if (badgeText != null) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: primaryBlue,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    badgeText,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            opt['subtitle'] as String,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      isSelected
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      color: isSelected ? primaryBlue : Colors.grey.shade400,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
 
-  // 4. RINCIAN PEMBAYARAN
-  Widget _buildPaymentSummaryCard() {
+  Widget _buildPaymentLogoBox(String type) {
+    switch (type) {
+      case 'qris':
+        return Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEAF2FF),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(Icons.qr_code_2, color: primaryBlue, size: 20),
+        );
+      case 'gopay':
+        return Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: const Color(0xFFE0F7FA),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(
+            Icons.account_balance_wallet,
+            color: Color(0xFF00AED6),
+            size: 19,
+          ),
+        );
+      case 'bca':
+        return Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEAF2FF),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Text(
+            'BCA',
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 11,
+              color: Color(0xFF00529C),
+            ),
+          ),
+        );
+      default:
+        return Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF3E0),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(
+            Icons.payments_outlined,
+            color: Color(0xFFEA580C),
+            size: 19,
+          ),
+        );
+    }
+  }
+
+  Widget _buildPaymentSummaryFigmaCard() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -644,62 +1052,100 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.receipt_long_outlined, color: primaryBlue, size: 20),
-              SizedBox(width: 8),
+              Icon(Icons.receipt_long_outlined, color: primaryBlue, size: 17),
+              SizedBox(width: 6),
               Text(
                 'Rincian Pembayaran',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   color: Colors.black87,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          _buildSummaryRow('Subtotal untuk Produk (3 Galon)', 'Rp 62.000'),
-          const SizedBox(height: 8),
-          _buildSummaryRow('Biaya Pengiriman', 'Rp 5.000'),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Subtotal untuk Produk ($_totalGalon Galon)',
+                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+              ),
+              Text(
+                'Rp ${_formatPrice(_subtotal)}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _isSelfPickup
+                    ? 'Biaya Pengiriman (Pick Up Ambil Sendiri)'
+                    : 'Biaya Pengiriman',
+                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+              ),
+              Text(
+                _isSelfPickup
+                    ? 'Gratis (Rp 0)'
+                    : 'Rp ${_formatPrice(_activeDeliveryFee)}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: _isSelfPickup
+                      ? const Color(0xFF15803D)
+                      : Colors.black87,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 children: [
                   Text(
-                    'Biaya Layanan Higienis',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                    'Biaya Layanan Aplikasi',
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
                   ),
                   const SizedBox(width: 4),
-                  InkWell(
-                    onTap: () {
-                      _showNotification('Biaya untuk sanitasi tutup galon & segel ganda');
-                    },
-                    child: Icon(Icons.info_outline, size: 14, color: Colors.grey.shade500),
-                  ),
+                  Icon(Icons.info_outline,
+                      size: 13, color: Colors.grey.shade400),
                 ],
               ),
-              const Text(
-                'Rp 1.000',
-                style: TextStyle(fontSize: 12, color: Colors.black87),
+              Text(
+                'Rp ${_formatPrice(_appServiceFee)}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
               ),
             ],
           ),
-          const Divider(height: 24),
-          const Row(
+          const Divider(height: 20),
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
+              const Text(
                 'Total Pembayaran',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   color: Colors.black87,
                 ),
               ),
               Text(
-                'Rp 68.000',
-                style: TextStyle(
+                'Rp ${_formatPrice(_grandTotal)}',
+                style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                   color: primaryBlue,
@@ -712,42 +1158,28 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Widget _buildSummaryRow(String label, String value) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-        ),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 12, color: Colors.black87),
-        ),
-      ],
-    );
-  }
-
-  // BANNER GARANSI
-  Widget _buildGuaranteeBanner() {
+  Widget _buildSafetyGuaranteeBanner() {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF2F6FF),
+        color: const Color(0xFFEEF4FF),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color.fromRGBO(0, 97, 213, 0.12)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.verified_user_outlined, color: primaryBlue, size: 20),
-          const SizedBox(width: 10),
+          const Icon(
+            Icons.verified_user_outlined,
+            color: primaryBlue,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'GalonKu menjamin galon resmi bersegel asli, steril, dan diantar langsung oleh kurir terverifikasi.',
+              'Galonku menjamin galon steril, bersegel asli pabrik, dan diantar langsung oleh kurir terverifikasi.',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 color: Colors.grey.shade700,
-                height: 1.3,
+                height: 1.35,
               ),
             ),
           ),
@@ -756,10 +1188,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  // BOTTOM BAR
-  Widget _buildBottomActionBar(BuildContext context) {
+  Widget _buildBottomCheckoutBar() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: const BoxDecoration(
         color: Colors.white,
         boxShadow: [
@@ -779,13 +1210,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             children: [
               Text(
                 'Total Pembayaran',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
               ),
               const SizedBox(height: 2),
-              const Text(
-                'Rp 68.000',
-                style: TextStyle(
-                  fontSize: 18,
+              Text(
+                'Rp ${_formatPrice(_grandTotal)}',
+                style: const TextStyle(
+                  fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: primaryBlue,
                 ),
@@ -793,120 +1224,65 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ],
           ),
           ElevatedButton(
-            onPressed: () {
-              _showOrderSuccessDialog(context);
-            },
+            onPressed: _isSubmitting ? null : _submitOrder,
             style: ElevatedButton.styleFrom(
               backgroundColor: primaryBlue,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               elevation: 0,
             ),
-            child: const Row(
-              children: [
-                Text(
-                  'Buat Pesanan',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+            child: _isSubmitting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Row(
+                    children: [
+                      Text(
+                        'Buat Pesanan',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      SizedBox(width: 6),
+                      Icon(Icons.arrow_forward, color: Colors.white, size: 16),
+                    ],
                   ),
-                ),
-                SizedBox(width: 6),
-                Icon(Icons.arrow_forward, color: Colors.white, size: 16),
-              ],
-            ),
           ),
         ],
       ),
     );
   }
+}
 
-  void _showEditNoteDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Edit Catatan Pengiriman', style: TextStyle(fontSize: 16)),
-          content: TextField(
-            controller: _noteController,
-            maxLines: 3,
-            decoration: InputDecoration(
-              hintText: 'Contoh: Taruh di depan pagar...',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: primaryBlue),
-              onPressed: () {
-                setState(() {});
-                Navigator.pop(ctx);
-                _showNotification('Catatan pengiriman berhasil diperbarui!');
-              },
-              child: const Text('Simpan', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        );
-      },
-    );
+class _EnvelopeStripePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double stripeWidth = 18;
+    const double gap = 8;
+    final redPaint = Paint()..color = const Color(0xFFEF4444);
+    final bluePaint = Paint()..color = const Color(0xFF2563EB);
+
+    double x = 0;
+    bool isRed = true;
+    while (x < size.width) {
+      canvas.drawRect(
+        Rect.fromLTWH(x, 0, stripeWidth, size.height),
+        isRed ? redPaint : bluePaint,
+      );
+      x += stripeWidth + gap;
+      isRed = !isRed;
+    }
   }
 
-  void _showOrderSuccessDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE8F5E9),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.check_circle, color: Colors.green, size: 48),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Pesanan Berhasil Dibuat!',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Kurir GalonKu sedang menyiapkan galon pesananmu ke Kost Sakura.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryBlue,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _showNotification('Membuka Lacak Kurir Real-time...');
-                  },
-                  child: const Text('Lacak Pesanan', style: TextStyle(color: Colors.white)),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
