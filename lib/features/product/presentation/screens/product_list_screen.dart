@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/api/cart_service.dart';
 import '../../../../core/api/product_service.dart';
+import '../../../../core/api/profile_service.dart';
 import '../widgets/product_card.dart';
 
 class _Product {
@@ -27,18 +29,71 @@ class _Product {
     this.originalPrice,
   });
 
+  static String resolveAssetImage(
+      String rawName, String rawBrand, String? rawImage) {
+    final text = '$rawName $rawBrand'.toLowerCase();
+    if (text.contains('amidis') || text.contains('amdis')) {
+      return 'assets/amidis.png';
+    }
+    if (text.contains('le minerale') || text.contains('leminerale')) {
+      return 'assets/leminerale.png';
+    }
+    if (text.contains('cleo')) {
+      return 'assets/cleo.png';
+    }
+    if (text.contains('vit')) {
+      return 'assets/vit.png';
+    }
+    if (text.contains('aqua')) {
+      return 'assets/aqua.png';
+    }
+    if (rawImage != null &&
+        rawImage.trim().isNotEmpty &&
+        !rawImage.contains('assets/images/')) {
+      return rawImage;
+    }
+    return 'assets/aqua.png';
+  }
+
+  static String resolveBrand(String rawName, String? rawBrand) {
+    if (rawBrand != null && rawBrand.trim().isNotEmpty) {
+      final b = rawBrand.toLowerCase();
+      if (b.contains('amdis') || b.contains('amidis')) return 'Amidis';
+      if (b.contains('le minerale') || b.contains('leminerale')) {
+        return 'Le Minerale';
+      }
+      if (b.contains('cleo')) return 'Cleo';
+      if (b.contains('vit')) return 'Vit';
+      if (b.contains('aqua')) return 'Aqua';
+      return rawBrand;
+    }
+    final n = rawName.toLowerCase();
+    if (n.contains('amdis') || n.contains('amidis')) return 'Amidis';
+    if (n.contains('le minerale') || n.contains('leminerale')) {
+      return 'Le Minerale';
+    }
+    if (n.contains('cleo')) return 'Cleo';
+    if (n.contains('vit')) return 'Vit';
+    return 'Aqua';
+  }
+
   factory _Product.fromJson(Map<String, dynamic> json) {
+    final parsedName =
+        (json['name'] ?? json['nama_produk'] ?? 'Galon').toString();
+    final parsedBrand = resolveBrand(
+      parsedName,
+      (json['brand'] ?? json['merek'])?.toString(),
+    );
+    final rawImage = (json['image'] ?? json['gambar'])?.toString();
+
     return _Product(
-      id: (json['id'] ?? json['_id'] ?? '').toString(),
-      name: (json['name'] ?? json['nama_produk'] ?? 'Galon').toString(),
+      id: (json['id'] ?? json['_id'] ?? parsedName).toString(),
+      name: parsedName,
       description: (json['description'] ?? json['deskripsi'] ?? '').toString(),
-      brand: (json['brand'] ?? json['merek'] ?? 'Aqua').toString(),
+      brand: parsedBrand,
       category: (json['category'] ?? json['kategori'] ?? 'Isi Ulang (Tukar)')
           .toString(),
-      image: (json['image'] ??
-              json['gambar'] ??
-              'assets/images/aqua_19l.png')
-          .toString(),
+      image: resolveAssetImage(parsedName, parsedBrand, rawImage),
       rating: (json['rating'] ?? '4.9 (500+)').toString(),
       unit: (json['unit'] ?? json['satuan'] ?? 'Galon Resmi').toString(),
       price: int.tryParse((json['price'] ?? json['harga'] ?? 20000).toString()) ??
@@ -80,13 +135,14 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   String selectedBrand = 'Semua';
   String selectedCategory = 'Semua Galon';
-  String deliveryAddress = 'Kost Sakura, Kamar 204';
+  String deliveryAddress = 'Memuat alamat profil...';
 
   int selectedBottomIndex = 1;
   bool isLoadingProducts = false;
   bool isSyncingCart = false;
 
   final Map<String, int> quantities = {};
+  final Map<String, String> cartItemIds = {};
 
   final List<_Product> _defaultProducts = const [
     _Product(
@@ -95,7 +151,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       description: 'Tukar galon kosong dengan galon resmi.',
       brand: 'Aqua',
       category: 'Isi Ulang (Tukar)',
-      image: 'assets/images/aqua_19l.png',
+      image: 'assets/aqua.png',
       rating: '4.9 (1.2k)',
       unit: 'Galon Baru Setiap Beli',
       price: 20000,
@@ -107,7 +163,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       description: 'Galon baru dan higienis sekali pakai.',
       brand: 'Le Minerale',
       category: 'Galon Baru',
-      image: 'assets/images/le_minerale_15l.png',
+      image: 'assets/leminerale.png',
       rating: '4.9 (890)',
       unit: 'Galon Baru Setiap Beli',
       price: 22000,
@@ -118,7 +174,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       description: 'Air murni bebas mineral anorganik.',
       brand: 'Cleo',
       category: 'Isi Ulang (Tukar)',
-      image: 'assets/images/cleo_galon_19l.png',
+      image: 'assets/cleo.png',
       rating: '4.9 (470)',
       unit: 'Isi Ulang & Baru',
       price: 19000,
@@ -129,7 +185,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       description: 'Pilihan hemat dan terpercaya.',
       brand: 'Vit',
       category: 'Isi Ulang (Tukar)',
-      image: 'assets/images/vit_19l.png',
+      image: 'assets/vit.png',
       rating: '4.8 (520)',
       unit: 'Refill Galon Resmi',
       price: 16000,
@@ -140,7 +196,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       description: 'Air demineralisasi murni pilihan.',
       brand: 'Amidis',
       category: 'Galon Baru',
-      image: 'assets/images/amidis_19l.png',
+      image: 'assets/amidis.png',
       rating: '4.9 (310)',
       unit: 'Bebas Mineral Berat',
       price: 24000,
@@ -153,7 +209,83 @@ class _ProductListScreenState extends State<ProductListScreen> {
   void initState() {
     super.initState();
     products = List.from(_defaultProducts);
-    _fetchProductsFromBackend();
+    _initScreenData();
+  }
+
+  Future<void> _initScreenData() async {
+    await _loadAddressFromProfile();
+    await _fetchProductsFromBackend();
+    await _syncQuantitiesFromCartService();
+  }
+
+  Future<void> _loadAddressFromProfile() async {
+    try {
+      final result = await ProfileService.getProfile();
+      if (!mounted) return;
+      final data = (result['data'] ?? {}) as Map;
+      final profileAddress = data['address']?.toString().trim() ?? '';
+      setState(() {
+        deliveryAddress = profileAddress.isNotEmpty
+            ? profileAddress
+            : 'Jalan Kelompok Asri No. 112';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          deliveryAddress = 'Jalan Kelompok Asri No. 112';
+        });
+      }
+    }
+  }
+
+  String _matchProductIdFromCartItem(Map item) {
+    final pid = item['productId']?.toString() ?? '';
+    final cartName = (item['name'] ?? '').toString().toLowerCase();
+
+    for (final p in products) {
+      if (p.id == pid) return p.id;
+    }
+    for (final p in products) {
+      final pName = p.name.toLowerCase();
+      final pBrand = p.brand.toLowerCase();
+      if (cartName == pName ||
+          (pBrand.isNotEmpty && cartName.contains(pBrand))) {
+        return p.id;
+      }
+    }
+    return pid;
+  }
+
+  Future<void> _syncQuantitiesFromCartService() async {
+    try {
+      final res = await CartService.getCart();
+      final List rawItems = res['items'] ?? [];
+      final Map<String, int> syncedQty = {};
+      final Map<String, String> syncedCartIds = {};
+
+      for (final raw in rawItems) {
+        final item = Map<String, dynamic>.from(raw as Map);
+        final matchedId = _matchProductIdFromCartItem(item);
+        final qty = (item['qty'] as num?)?.toInt() ?? 0;
+        final cartId = item['id']?.toString() ?? '';
+        if (matchedId.isNotEmpty && qty > 0) {
+          syncedQty[matchedId] = (syncedQty[matchedId] ?? 0) + qty;
+          if (cartId.isNotEmpty) {
+            syncedCartIds[matchedId] = cartId;
+          }
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        quantities
+          ..clear()
+          ..addAll(syncedQty);
+        cartItemIds
+          ..clear()
+          ..addAll(syncedCartIds);
+      });
+    } catch (_) {}
   }
 
   Future<void> _fetchProductsFromBackend() async {
@@ -207,11 +339,13 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }
 
     if (!mounted) return;
-    Navigator.pushNamed(
+    await Navigator.pushNamed(
       context,
       '/cart',
       arguments: cartPayload,
     );
+    await _syncQuantitiesFromCartService();
+    await _loadAddressFromProfile();
   }
 
   int get totalItems {
@@ -252,16 +386,71 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }).toList();
   }
 
-  void updateQuantity(String id, int change) {
+  Future<void> updateQuantity(_Product product, int change) async {
+    final current = quantities[product.id] ?? 0;
+    final next = current + change;
+
     setState(() {
-      final current = quantities[id] ?? 0;
-      final next = current + change;
       if (next <= 0) {
-        quantities.remove(id);
+        quantities.remove(product.id);
       } else {
-        quantities[id] = next;
+        quantities[product.id] = next;
       }
     });
+
+    final existingCartId = cartItemIds[product.id];
+
+    if (next <= 0) {
+      if (existingCartId != null && existingCartId.isNotEmpty) {
+        await CartService.removeItem(existingCartId);
+        cartItemIds.remove(product.id);
+      } else {
+        final res = await CartService.getCart();
+        final List items = res['items'] ?? [];
+        for (final raw in items) {
+          final item = Map<String, dynamic>.from(raw as Map);
+          if (_matchProductIdFromCartItem(item) == product.id) {
+            await CartService.removeItem(item['id'].toString());
+          }
+        }
+      }
+      return;
+    }
+
+    if (change > 0 && current == 0) {
+      final res = await CartService.addToCart(
+        productId: product.id,
+        name: product.name,
+        price: product.price,
+        qty: next,
+        image: product.image,
+        variant: product.category,
+      );
+      final List items = res['items'] ?? [];
+      for (final raw in items) {
+        final item = Map<String, dynamic>.from(raw as Map);
+        if (_matchProductIdFromCartItem(item) == product.id) {
+          cartItemIds[product.id] = item['id'].toString();
+        }
+      }
+    } else if (existingCartId != null && existingCartId.isNotEmpty) {
+      await CartService.updateQty(itemId: existingCartId, qty: next);
+    } else {
+      await _syncQuantitiesFromCartService();
+      final refreshedId = cartItemIds[product.id];
+      if (refreshedId != null && refreshedId.isNotEmpty) {
+        await CartService.updateQty(itemId: refreshedId, qty: next);
+      } else {
+        await CartService.addToCart(
+          productId: product.id,
+          name: product.name,
+          price: product.price,
+          qty: next,
+          image: product.image,
+          variant: product.category,
+        );
+      }
+    }
   }
 
   void _editAddressDialog() {
@@ -276,6 +465,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
           ),
           content: TextField(
             controller: controller,
+            maxLines: 2,
             decoration: const InputDecoration(
               hintText: 'Masukkan alamat lengkap...',
               border: OutlineInputBorder(),
@@ -287,13 +477,24 @@ class _ProductListScreenState extends State<ProductListScreen> {
               child: const Text('Batal'),
             ),
             ElevatedButton(
-              onPressed: () {
-                if (controller.text.trim().isNotEmpty) {
+              onPressed: () async {
+                final updated = controller.text.trim();
+                if (updated.isNotEmpty) {
                   setState(() {
-                    deliveryAddress = controller.text.trim();
+                    deliveryAddress = updated;
                   });
+                  final prof = await ProfileService.getProfile();
+                  final data = (prof['data'] ?? {}) as Map;
+                  await ProfileService.updateProfile(
+                    name: data['name']?.toString() ?? 'Pengguna GalonKu',
+                    phone: data['phone']?.toString() ?? '',
+                    address: updated,
+                    avatarBase64: data['avatar']?.toString() ?? '',
+                  );
                 }
-                Navigator.pop(dialogContext);
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext);
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryBlue,
@@ -326,39 +527,38 @@ class _ProductListScreenState extends State<ProductListScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.water_drop, color: primaryBlue, size: 23),
-              const SizedBox(width: 6),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.asset(
+                    'assets/login-galonku.png',
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const Icon(
+                        Icons.two_wheeler,
+                        color: primaryBlue,
+                        size: 20,
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               const Text(
                 'GalonKu',
                 style: TextStyle(
                   color: primaryBlue,
                   fontWeight: FontWeight.bold,
                   fontSize: 17,
-                ),
-              ),
-              const Spacer(),
-              const Text(
-                'Rosi',
-                style: TextStyle(fontSize: 11, color: Color(0xFF172337)),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => Navigator.pushNamed(context, '/profile'),
-                child: ClipOval(
-                  child: Image.asset(
-                    'assets/images/profile.png',
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        width: 36,
-                        height: 36,
-                        color: const Color(0xFFE7EEFF),
-                        child: const Icon(Icons.person, color: primaryBlue),
-                      );
-                    },
-                  ),
                 ),
               ),
             ],
@@ -606,7 +806,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     return ProductCard(
       product: product,
       quantity: quantity,
-      onQuantityChanged: (change) => updateQuantity(product.id, change),
+      onQuantityChanged: (change) => updateQuantity(product, change),
     );
   }
 
@@ -760,7 +960,11 @@ class _ProductListScreenState extends State<ProductListScreen> {
               const LinearProgressIndicator(minHeight: 2, color: primaryBlue),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: _fetchProductsFromBackend,
+                onRefresh: () async {
+                  await _loadAddressFromProfile();
+                  await _fetchProductsFromBackend();
+                  await _syncQuantitiesFromCartService();
+                },
                 child: ListView(
                   padding: EdgeInsets.zero,
                   children: [

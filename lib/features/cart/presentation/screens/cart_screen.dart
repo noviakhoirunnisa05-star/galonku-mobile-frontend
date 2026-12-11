@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import '../../../../core/api/cart_service.dart';
+import '../../../../core/api/profile_service.dart';
 import '../../../delivery/presentation/screens/delivery_method_screen.dart';
 
 class CartItem {
@@ -54,8 +55,8 @@ class _CartScreenState extends State<CartScreen> {
   List<CartItem> _cartItems = [];
   bool _isLoading = true;
 
-  String _addressTitle = 'Kost Sakura, Kamar 204';
-  String _addressDetail = 'Jl. Melati No. 12, Kebayoran Baru, Jakarta Selatan';
+  String _addressTitle = 'Alamat Utama';
+  String _addressDetail = 'Jalan Kelompok Asri No. 112';
   String _deliveryMethod = 'Drop Off (Diantar Kurir)';
   String _deliveryDesc = 'Kurir antar langsung ke depan pintu hunian Anda';
   int _shippingFee = 0;
@@ -63,27 +64,62 @@ class _CartScreenState extends State<CartScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCartFromService();
+    _initCartAndAddress();
+  }
+
+  Future<void> _initCartAndAddress() async {
+    await _loadAddressFromProfile();
+    await _loadCartFromService();
+  }
+
+  Future<void> _loadAddressFromProfile() async {
+    try {
+      final result = await ProfileService.getProfile();
+      if (!mounted) return;
+      final data = (result['data'] ?? {}) as Map;
+      final userName = data['name']?.toString().trim() ?? 'Alamat Utama';
+      final userPhone = data['phone']?.toString().trim() ?? '';
+      final fullAddress = data['address']?.toString().trim() ?? '';
+
+      if (fullAddress.isNotEmpty) {
+        setState(() {
+          _addressTitle =
+              userPhone.isNotEmpty ? '$userName • $userPhone' : userName;
+          _addressDetail = fullAddress;
+        });
+      }
+    } catch (_) {}
+  }
+
+  String _resolveAssetImage(String title, String? rawImage) {
+    final lower = title.toLowerCase();
+    if (lower.contains('amidis') || lower.contains('amdis')) {
+      return 'assets/amidis.png';
+    }
+    if (lower.contains('le minerale') || lower.contains('leminerale')) {
+      return 'assets/leminerale.png';
+    }
+    if (lower.contains('cleo')) {
+      return 'assets/cleo.png';
+    }
+    if (lower.contains('vit')) {
+      return 'assets/vit.png';
+    }
+    if (lower.contains('aqua')) {
+      return 'assets/aqua.png';
+    }
+    if (rawImage != null &&
+        rawImage.trim().isNotEmpty &&
+        !rawImage.contains('assets/images/')) {
+      return rawImage;
+    }
+    return 'assets/aqua.png';
   }
 
   Future<void> _loadCartFromService() async {
     final res = await CartService.getCart();
     final List rawItems = res['items'] ?? [];
-
-    if (rawItems.isEmpty) {
-      await CartService.addToCart(
-        productId: '1',
-        name: 'Aqua Galon Isi Ulang 19L',
-        price: 20000,
-        qty: 2,
-        image: 'assets/images/Aqua.png',
-        variant: 'Refill / Tukar Galon Kosong',
-      );
-      final reload = await CartService.getCart();
-      _mapServiceItems(reload['items'] ?? []);
-    } else {
-      _mapServiceItems(rawItems);
-    }
+    _mapServiceItems(rawItems);
   }
 
   void _mapServiceItems(List rawItems) {
@@ -94,9 +130,10 @@ class _CartScreenState extends State<CartScreen> {
           id: item['id']?.toString() ?? '1',
           productId: item['productId']?.toString() ?? '1',
           title: name,
-          subtitle: item['variant']?.toString() ?? 'Refill / Tukar Galon Kosong',
+          subtitle:
+              item['variant']?.toString() ?? 'Refill / Tukar Galon Kosong',
           unitPrice: (item['price'] as num?)?.toInt() ?? 20000,
-          imagePath: item['image']?.toString() ?? 'assets/images/Aqua.png',
+          imagePath: _resolveAssetImage(name, item['image']?.toString()),
           badgeText: name.contains('15L') ? '15L' : '19L',
           quantity: (item['qty'] as num?)?.toInt() ?? 1,
           isSelected: item['selected'] ?? true,
@@ -106,11 +143,15 @@ class _CartScreenState extends State<CartScreen> {
     });
   }
 
-  List<CartItem> get _selectedItems => _cartItems.where((e) => e.isSelected).toList();
-  int get _subtotalPrice => _selectedItems.fold(0, (sum, item) => sum + item.totalPrice);
+  List<CartItem> get _selectedItems =>
+      _cartItems.where((e) => e.isSelected).toList();
+  int get _subtotalPrice =>
+      _selectedItems.fold(0, (sum, item) => sum + item.totalPrice);
   int get _totalPrice => _subtotalPrice + _shippingFee;
-  int get _totalGalonCount => _selectedItems.fold(0, (sum, item) => sum + item.quantity);
-  bool get _isAllSelected => _cartItems.isNotEmpty && _cartItems.every((e) => e.isSelected);
+  int get _totalGalonCount =>
+      _selectedItems.fold(0, (sum, item) => sum + item.quantity);
+  bool get _isAllSelected =>
+      _cartItems.isNotEmpty && _cartItems.every((e) => e.isSelected);
 
   void _showNotification(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -163,32 +204,51 @@ class _CartScreenState extends State<CartScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Ubah Alamat Pengantaran', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        title: const Text('Ubah Alamat Pengantaran',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: titleCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Tempat / Kost', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  labelText: 'Nama Penerima / Tempat',
+                  border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: detailCtrl,
               maxLines: 2,
-              decoration: const InputDecoration(labelText: 'Alamat Lengkap', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                  labelText: 'Alamat Lengkap', border: OutlineInputBorder()),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: primaryBlue),
-            onPressed: () {
+            onPressed: () async {
+              final newTitle = titleCtrl.text.trim().isEmpty
+                  ? _addressTitle
+                  : titleCtrl.text.trim();
+              final newDetail = detailCtrl.text.trim().isEmpty
+                  ? _addressDetail
+                  : detailCtrl.text.trim();
               setState(() {
-                _addressTitle = titleCtrl.text.trim().isEmpty ? _addressTitle : titleCtrl.text.trim();
-                _addressDetail = detailCtrl.text.trim().isEmpty ? _addressDetail : detailCtrl.text.trim();
+                _addressTitle = newTitle;
+                _addressDetail = newDetail;
               });
-              Navigator.pop(ctx);
+              final prof = await ProfileService.getProfile();
+              final data = (prof['data'] ?? {}) as Map;
+              await ProfileService.updateProfile(
+                name: data['name']?.toString() ?? 'Pengguna GalonKu',
+                phone: data['phone']?.toString() ?? '',
+                address: newDetail,
+                avatarBase64: data['avatar']?.toString() ?? '',
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
               _showNotification('Alamat pengantaran diperbarui');
             },
             child: const Text('Simpan', style: TextStyle(color: Colors.white)),
@@ -203,7 +263,7 @@ class _CartScreenState extends State<CartScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => DeliveryMethodScreen(
-          initialAddress: '$_addressTitle, $_addressDetail',
+          initialAddress: _addressDetail,
           subtotal: _subtotalPrice,
         ),
       ),
@@ -230,12 +290,8 @@ class _CartScreenState extends State<CartScreen> {
               : 'Kurir antar langsung ke depan pintu hunian Anda';
         }
 
-        if (newAddr.isNotEmpty && newAddr != '$_addressTitle, $_addressDetail') {
-          final parts = newAddr.split(',');
-          _addressTitle = parts.first.trim();
-          if (parts.length > 1) {
-            _addressDetail = parts.sublist(1).join(',').trim();
-          }
+        if (newAddr.isNotEmpty) {
+          _addressDetail = newAddr;
         }
       });
 
@@ -261,12 +317,14 @@ class _CartScreenState extends State<CartScreen> {
         centerTitle: true,
         title: const Text(
           'Keranjang Galonku',
-          style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 18),
+          style: TextStyle(
+              color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 18),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.help_outline, color: Colors.black54),
-            onPressed: () => _showNotification('Pilih produk galon lalu klik Lanjut Bayar'),
+            onPressed: () =>
+                _showNotification('Pilih produk galon lalu klik Lanjut Bayar'),
           ),
         ],
       ),
@@ -293,8 +351,10 @@ class _CartScreenState extends State<CartScreen> {
                               shrinkWrap: true,
                               physics: const NeverScrollableScrollPhysics(),
                               itemCount: _cartItems.length,
-                              separatorBuilder: (context, index) => const SizedBox(height: 12),
-                              itemBuilder: (context, index) => _buildCartTile(index),
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) =>
+                                  _buildCartTile(index),
                             ),
                           const SizedBox(height: 16),
                           _buildDeliveryMethodCard(),
@@ -320,7 +380,12 @@ class _CartScreenState extends State<CartScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.04), blurRadius: 8, offset: Offset(0, 2))],
+        boxShadow: const [
+          BoxShadow(
+              color: Color.fromRGBO(0, 0, 0, 0.04),
+              blurRadius: 8,
+              offset: Offset(0, 2))
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,21 +395,36 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.location_on_outlined, color: primaryBlue, size: 18),
+                  Icon(Icons.location_on_outlined,
+                      color: primaryBlue, size: 18),
                   SizedBox(width: 6),
-                  Text('ALAMAT PENGANTARAN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey, letterSpacing: 0.5)),
+                  Text('ALAMAT PENGANTARAN',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey,
+                          letterSpacing: 0.5)),
                 ],
               ),
               InkWell(
                 onTap: _showEditAddressDialog,
-                child: const Text('Ubah', style: TextStyle(color: primaryBlue, fontWeight: FontWeight.bold, fontSize: 13)),
+                child: const Text('Ubah',
+                    style: TextStyle(
+                        color: primaryBlue,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13)),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(_addressTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
+          Text(_addressTitle,
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: Colors.black87)),
           const SizedBox(height: 2),
-          Text(_addressDetail, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+          Text(_addressDetail,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
         ],
       ),
     );
@@ -362,12 +442,17 @@ class _CartScreenState extends State<CartScreen> {
               child: Checkbox(
                 value: _isAllSelected,
                 activeColor: primaryBlue,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4)),
                 onChanged: _toggleSelectAll,
               ),
             ),
             const SizedBox(width: 8),
-            Text('Pilih Semua (${_cartItems.length} produk)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+            Text('Pilih Semua (${_cartItems.length} produk)',
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: Colors.black87)),
           ],
         ),
         InkWell(
@@ -376,7 +461,11 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
               SizedBox(width: 4),
-              Text('Hapus', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontSize: 12)),
+              Text('Hapus',
+                  style: TextStyle(
+                      color: Colors.redAccent,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12)),
             ],
           ),
         ),
@@ -391,7 +480,12 @@ class _CartScreenState extends State<CartScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.04), blurRadius: 8, offset: Offset(0, 2))],
+        boxShadow: const [
+          BoxShadow(
+              color: Color.fromRGBO(0, 0, 0, 0.04),
+              blurRadius: 8,
+              offset: Offset(0, 2))
+        ],
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -402,7 +496,8 @@ class _CartScreenState extends State<CartScreen> {
             child: Checkbox(
               value: item.isSelected,
               activeColor: primaryBlue,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4)),
               onChanged: (val) => setState(() => item.isSelected = val ?? false),
             ),
           ),
@@ -423,7 +518,8 @@ class _CartScreenState extends State<CartScreen> {
                   child: Image.asset(
                     item.imagePath,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(Icons.water_drop, color: primaryBlue, size: 32),
+                    errorBuilder: (_, _, _) => const Icon(Icons.water_drop,
+                        color: primaryBlue, size: 32),
                   ),
                 ),
               ),
@@ -431,9 +527,16 @@ class _CartScreenState extends State<CartScreen> {
                 top: 4,
                 left: 4,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  decoration: BoxDecoration(color: primaryBlue, borderRadius: BorderRadius.circular(4)),
-                  child: Text(item.badgeText, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  decoration: BoxDecoration(
+                      color: primaryBlue,
+                      borderRadius: BorderRadius.circular(4)),
+                  child: Text(item.badgeText,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold)),
                 ),
               ),
             ],
@@ -447,16 +550,25 @@ class _CartScreenState extends State<CartScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
-                      child: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Text(item.title,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: Colors.black87),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
                     ),
                     InkWell(
                       onTap: () => _removeItemAt(index),
-                      child: Icon(Icons.close, size: 18, color: Colors.grey.shade400),
+                      child: Icon(Icons.close,
+                          size: 18, color: Colors.grey.shade400),
                     ),
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(item.subtitle, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                Text(item.subtitle,
+                    style:
+                        TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -465,19 +577,28 @@ class _CartScreenState extends State<CartScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Rp ${_formatPrice(item.totalPrice)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
-                        Text('Rp ${_formatPrice(item.unitPrice)} / galon', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+                        Text('Rp ${_formatPrice(item.totalPrice)}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: Colors.black87)),
+                        Text('Rp ${_formatPrice(item.unitPrice)} / galon',
+                            style: TextStyle(
+                                fontSize: 10, color: Colors.grey.shade500)),
                       ],
                     ),
                     Container(
-                      decoration: BoxDecoration(color: const Color(0xFFF2F6FF), borderRadius: BorderRadius.circular(8)),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFF2F6FF),
+                          borderRadius: BorderRadius.circular(8)),
                       child: Row(
                         children: [
                           InkWell(
                             onTap: () async {
                               if (item.quantity > 1) {
                                 setState(() => item.quantity--);
-                                await CartService.updateQty(itemId: item.id, qty: item.quantity);
+                                await CartService.updateQty(
+                                    itemId: item.id, qty: item.quantity);
                               } else {
                                 await _removeItemAt(index);
                               }
@@ -485,24 +606,35 @@ class _CartScreenState extends State<CartScreen> {
                             child: Container(
                               width: 28,
                               height: 28,
-                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.grey.shade300)),
-                              child: const Icon(Icons.remove, size: 14, color: Colors.black54),
+                              decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border:
+                                      Border.all(color: Colors.grey.shade300)),
+                              child: const Icon(Icons.remove,
+                                  size: 14, color: Colors.black54),
                             ),
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            child: Text('${item.quantity}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold, fontSize: 13)),
                           ),
                           InkWell(
                             onTap: () async {
                               setState(() => item.quantity++);
-                              await CartService.updateQty(itemId: item.id, qty: item.quantity);
+                              await CartService.updateQty(
+                                  itemId: item.id, qty: item.quantity);
                             },
                             child: Container(
                               width: 28,
                               height: 28,
-                              decoration: BoxDecoration(color: primaryBlue, borderRadius: BorderRadius.circular(6)),
-                              child: const Icon(Icons.add, size: 14, color: Colors.white),
+                              decoration: BoxDecoration(
+                                  color: primaryBlue,
+                                  borderRadius: BorderRadius.circular(6)),
+                              child: const Icon(Icons.add,
+                                  size: 14, color: Colors.white),
                             ),
                           ),
                         ],
@@ -527,7 +659,12 @@ class _CartScreenState extends State<CartScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: const [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.04), blurRadius: 8, offset: Offset(0, 2))],
+          boxShadow: const [
+            BoxShadow(
+                color: Color.fromRGBO(0, 0, 0, 0.04),
+                blurRadius: 8,
+                offset: Offset(0, 2))
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -537,14 +674,24 @@ class _CartScreenState extends State<CartScreen> {
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.local_shipping_outlined, color: primaryBlue, size: 18),
+                    Icon(Icons.local_shipping_outlined,
+                        color: primaryBlue, size: 18),
                     SizedBox(width: 6),
-                    Text('METODE PENGIRIMAN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey, letterSpacing: 0.5)),
+                    Text('METODE PENGIRIMAN',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey,
+                            letterSpacing: 0.5)),
                   ],
                 ),
                 InkWell(
                   onTap: _openDeliveryMethodScreen,
-                  child: const Text('Ubah>', style: TextStyle(color: primaryBlue, fontWeight: FontWeight.bold, fontSize: 13)),
+                  child: const Text('Ubah>',
+                      style: TextStyle(
+                          color: primaryBlue,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13)),
                 ),
               ],
             ),
@@ -553,16 +700,26 @@ class _CartScreenState extends State<CartScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Text(_deliveryMethod, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
+                  child: Text(_deliveryMethod,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: Colors.black87)),
                 ),
                 Text(
-                  _shippingFee == 0 ? 'Gratis' : 'Rp ${_formatPrice(_shippingFee)}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF15803D)),
+                  _shippingFee == 0
+                      ? 'Gratis'
+                      : 'Rp ${_formatPrice(_shippingFee)}',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12.5,
+                      color: Color(0xFF15803D)),
                 ),
               ],
             ),
             const SizedBox(height: 2),
-            Text(_deliveryDesc, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+            Text(_deliveryDesc,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
           ],
         ),
       ),
@@ -575,31 +732,48 @@ class _CartScreenState extends State<CartScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.04), blurRadius: 8, offset: Offset(0, 2))],
+        boxShadow: const [
+          BoxShadow(
+              color: Color.fromRGBO(0, 0, 0, 0.04),
+              blurRadius: 8,
+              offset: Offset(0, 2))
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Ringkasan Pembayaran', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.black87)),
+          const Text('Ringkasan Pembayaran',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: Colors.black87)),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Subtotal Produk (${_selectedItems.length} jenis, $_totalGalonCount galon)', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-              Text('Rp ${_formatPrice(_subtotalPrice)}', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+              Text(
+                  'Subtotal Produk (${_selectedItems.length} jenis, $_totalGalonCount galon)',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+              Text('Rp ${_formatPrice(_subtotalPrice)}',
+                  style: const TextStyle(fontSize: 12, color: Colors.black87)),
             ],
           ),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Biaya Pengiriman', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+              Text('Biaya Pengiriman',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
               Text(
-                _shippingFee == 0 ? 'Gratis' : 'Rp ${_formatPrice(_shippingFee)}',
+                _shippingFee == 0
+                    ? 'Gratis'
+                    : 'Rp ${_formatPrice(_shippingFee)}',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: _shippingFee == 0 ? const Color(0xFF15803D) : Colors.black87,
+                  color: _shippingFee == 0
+                      ? const Color(0xFF15803D)
+                      : Colors.black87,
                 ),
               ),
             ],
@@ -611,12 +785,22 @@ class _CartScreenState extends State<CartScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Total Tagihan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+                  const Text('Total Tagihan',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: Colors.black87)),
                   const SizedBox(height: 2),
-                  Text('Termasuk biaya layanan', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+                  Text('Termasuk biaya layanan',
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.grey.shade500)),
                 ],
               ),
-              Text('Rp ${_formatPrice(_totalPrice)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: primaryBlue)),
+              Text('Rp ${_formatPrice(_totalPrice)}',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: primaryBlue)),
             ],
           ),
         ],
@@ -631,7 +815,10 @@ class _CartScreenState extends State<CartScreen> {
         const Icon(Icons.verified_outlined, color: Colors.teal, size: 16),
         const SizedBox(width: 6),
         Flexible(
-          child: Text('Tutup galon sanitasi ganda & pengantaran anti-tumpah', style: TextStyle(fontSize: 11, color: Colors.grey.shade600), maxLines: 1, overflow: TextOverflow.ellipsis),
+          child: Text('Tutup galon sanitasi ganda & pengantaran anti-tumpah',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
         ),
       ],
     );
@@ -642,7 +829,12 @@ class _CartScreenState extends State<CartScreen> {
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         color: Colors.white,
-        boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.06), blurRadius: 10, offset: Offset(0, -4))],
+        boxShadow: [
+          BoxShadow(
+              color: Color.fromRGBO(0, 0, 0, 0.06),
+              blurRadius: 10,
+              offset: Offset(0, -4))
+        ],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -651,10 +843,16 @@ class _CartScreenState extends State<CartScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Total Tagihan', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+              Text('Total Tagihan',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
               const SizedBox(height: 2),
-              Text('Rp ${_formatPrice(_totalPrice)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
-              Text('$_totalGalonCount galon dipilih', style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
+              Text('Rp ${_formatPrice(_totalPrice)}',
+                  style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87)),
+              Text('$_totalGalonCount galon dipilih',
+                  style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
             ],
           ),
           ElevatedButton(
@@ -678,12 +876,17 @@ class _CartScreenState extends State<CartScreen> {
               backgroundColor: primaryBlue,
               disabledBackgroundColor: Colors.grey.shade300,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
               elevation: 0,
             ),
             child: const Row(
               children: [
-                Text('Lanjut Bayar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                Text('Lanjut Bayar',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14)),
                 SizedBox(width: 6),
                 Icon(Icons.arrow_forward, color: Colors.white, size: 16),
               ],
@@ -700,9 +903,12 @@ class _CartScreenState extends State<CartScreen> {
       child: Center(
         child: Column(
           children: [
-            Icon(Icons.shopping_cart_outlined, size: 64, color: Colors.grey.shade300),
+            Icon(Icons.shopping_cart_outlined,
+                size: 64, color: Colors.grey.shade300),
             const SizedBox(height: 12),
-            Text('Keranjang Belanjaan Kosong', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey.shade600)),
+            Text('Keranjang Belanjaan Kosong',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, color: Colors.grey.shade600)),
           ],
         ),
       ),
@@ -710,6 +916,7 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   String _formatPrice(int amount) {
-    return amount.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.');
+    return amount.toString().replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.');
   }
 }

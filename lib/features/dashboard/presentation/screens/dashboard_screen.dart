@@ -33,6 +33,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     'Air Mineral',
   ];
 
+  final List<String> _aiQuickQuestions = [
+    '💧 Pesan 2 Aqua 19L',
+    '⚡ Refill Kilat',
+    '♻ Tukar Kosong',
+    '🆕 Beli Le Minerale 15L',
+    '💰 Daftar Harga Galon',
+    '📦 Cek Stok Ready',
+    '⏱️ Estimasi Kurir',
+    '🚚 Lacak Kurir',
+    '💵 Bisa Bayar COD?',
+    '📱 Bayar Pakai QRIS?',
+    '🆓 Syarat Gratis Ongkir',
+    '⏰ Jam Operasional',
+  ];
+
   late Future<List<ProductModel>> _productsFuture;
 
   @override
@@ -626,13 +641,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: [
-                _buildQuickChip('💧 Pesan 2 Aqua 19L'),
-                const SizedBox(width: 8),
-                _buildQuickChip('⚡ Refill Kilat'),
-                const SizedBox(width: 8),
-                _buildQuickChip('♻ Tukar Kosong'),
-              ],
+              children: List.generate(_aiQuickQuestions.length, (index) {
+                return Padding(
+                  padding: EdgeInsets.only(
+                    right: index == _aiQuickQuestions.length - 1 ? 0 : 8,
+                  ),
+                  child: _buildQuickChip(_aiQuickQuestions[index]),
+                );
+              }),
             ),
           ),
           const SizedBox(height: 12),
@@ -689,8 +705,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildQuickChip(String label) {
     return OutlinedButton(
       onPressed: () {
-        if (_latestProducts.isNotEmpty) {
-          _addToCart(_latestProducts.first, qty: label.contains('2') ? 2 : 1);
+        if (label.contains('Pesan 2 Aqua') && _latestProducts.isNotEmpty) {
+          _addToCart(_latestProducts.first, qty: 2);
         } else {
           _openChatbot(initialPrompt: label);
         }
