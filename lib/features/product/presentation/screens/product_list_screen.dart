@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/api/cart_service.dart';
 import '../../../../core/api/product_service.dart';
 import '../../../../core/api/profile_service.dart';
+import '../../../../shared/widgets/galonku_footer.dart';
+import '../../../../shared/widgets/galonku_header.dart';
 import '../widgets/product_card.dart';
 
 class _Product {
@@ -137,7 +139,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
   String selectedCategory = 'Semua Galon';
   String deliveryAddress = 'Memuat alamat profil...';
 
-  int selectedBottomIndex = 1;
   bool isLoadingProducts = false;
   bool isSyncingCart = false;
 
@@ -519,84 +520,38 @@ class _ProductListScreenState extends State<ProductListScreen> {
   }
 
   Widget buildHeader() {
-    return Container(
-      width: double.infinity,
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(15, 10, 15, 10),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: Image.asset(
-                    'assets/login-galonku.png',
-                    width: 34,
-                    height: 34,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const Icon(
-                        Icons.two_wheeler,
-                        color: primaryBlue,
-                        size: 20,
-                      );
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'GalonKu',
-                style: TextStyle(
-                  color: primaryBlue,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 17,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          InkWell(
-            onTap: _editAddressDialog,
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  color: primaryBlue,
-                  size: 17,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Kirim ke: $deliveryAddress',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF172337),
-                    ),
-                  ),
-                ),
-                const Text(
-                  'Ubah',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: primaryBlue,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+    return GalonKuHeader(
+      bottomChild: InkWell(
+        onTap: _editAddressDialog,
+        child: Row(
+          children: [
+            const Icon(
+              Icons.location_on_outlined,
+              color: primaryBlue,
+              size: 17,
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Kirim ke: $deliveryAddress',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF172337),
+                ),
+              ),
+            ),
+            const Text(
+              'Ubah',
+              style: TextStyle(
+                fontSize: 11,
+                color: primaryBlue,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -604,7 +559,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
   Widget buildSearchBar() {
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(13, 5, 13, 10),
+      padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
       child: Container(
         height: 43,
         padding: const EdgeInsets.symmetric(horizontal: 11),
@@ -683,8 +638,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   color: selected ? primaryBlue : Colors.white,
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
-                    color:
-                        selected ? primaryBlue : const Color(0xFFE7EAF0),
+                    color: selected ? primaryBlue : const Color(0xFFE7EAF0),
                   ),
                 ),
                 child: Text(
@@ -884,59 +838,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
     );
   }
 
-  Widget buildBottomNavigation() {
-    const labels = ['Beranda', 'Produk', 'Riwayat', 'Profil'];
-    const icons = [
-      Icons.home_outlined,
-      Icons.storefront_outlined,
-      Icons.receipt_long_outlined,
-      Icons.person_outline,
-    ];
-    const routes = ['/dashboard', '/products', '/history', '/profile'];
-
-    return Container(
-      height: 55,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE6E9F0))),
-      ),
-      child: Row(
-        children: List.generate(4, (index) {
-          final active = selectedBottomIndex == index;
-          return Expanded(
-            child: InkWell(
-              onTap: () {
-                if (index == selectedBottomIndex) return;
-                setState(() => selectedBottomIndex = index);
-                Navigator.pushReplacementNamed(context, routes[index]);
-              },
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    icons[index],
-                    size: 19,
-                    color: active ? primaryBlue : Colors.black54,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    labels[index],
-                    style: TextStyle(
-                      fontSize: 9,
-                      color: active ? primaryBlue : Colors.black54,
-                      fontWeight:
-                          active ? FontWeight.bold : FontWeight.normal,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
   @override
   void dispose() {
     searchController.dispose();
@@ -989,10 +890,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
               ),
             ),
             buildCartBar(),
-            buildBottomNavigation(),
           ],
         ),
       ),
+      bottomNavigationBar: const GalonKuFooter(currentIndex: 1),
     );
   }
 }

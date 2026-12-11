@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/api/cart_service.dart';
 import '../../../../core/api/dashboard_service.dart';
+import '../../../../shared/widgets/galonku_footer.dart';
+import '../../../../shared/widgets/galonku_header.dart';
 import '../../../cart/presentation/screens/cart_screen.dart';
 import '../../models/dashboard_model.dart';
 
@@ -20,7 +22,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final TextEditingController _aiController = TextEditingController();
 
   int _selectedCategoryIndex = 0;
-  final int _selectedNavIndex = 0;
   String _searchQuery = '';
 
   List<ProductModel> _latestProducts = [];
@@ -239,15 +240,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   String _cartAssetPath(String productName) {
     final lower = productName.toLowerCase();
-    if (lower.contains('cleo')) return 'assets/images/Cleo.png';
+    if (lower.contains('cleo')) return 'assets/cleo.png';
     if (lower.contains('le minerale') || lower.contains('leminerale')) {
-      return 'assets/images/LeMinerale.png';
+      return 'assets/leminerale.png';
     }
-    if (lower.contains('vit')) return 'assets/images/Vit.png';
+    if (lower.contains('vit')) return 'assets/vit.png';
     if (lower.contains('amidis') || lower.contains('amdis')) {
-      return 'assets/images/Amidis.png';
+      return 'assets/amidis.png';
     }
-    return 'assets/images/Aqua.png';
+    return 'assets/aqua.png';
   }
 
   String? _localAssetPath(String productName) {
@@ -318,7 +319,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildTopHeader(),
+                const GalonKuHeader(),
                 _buildBlueSearchSection(),
                 Padding(
                   padding: const EdgeInsets.all(16),
@@ -345,68 +346,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: _buildBottomNav(),
-    );
-  }
-
-  Widget _buildTopHeader() {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFFEAF1FF),
-              border: Border.all(color: const Color(0xFFDBEAFE), width: 1.5),
-            ),
-            child: ClipOval(
-              child: _buildBrandLogoImage(size: 44, fit: BoxFit.cover),
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Text(
-            'GalonKu',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: _primaryBlue,
-            ),
-          ),
-          const Spacer(),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () => _navigateSafely('/profile'),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Row(
-                  children: [
-                    Text(
-                      'Profil',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                    SizedBox(width: 8),
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: Color(0xFFDBEAFE),
-                      child: Icon(Icons.person, size: 18, color: _primaryBlue),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      bottomNavigationBar: const GalonKuFooter(currentIndex: 0),
     );
   }
 
@@ -457,7 +397,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: IconButton(
-                  icon: const Icon(Icons.shopping_cart_outlined, color: _primaryBlue),
+                  icon: const Icon(Icons.shopping_cart_outlined,
+                      color: _primaryBlue),
                   onPressed: _openCartScreen,
                 ),
               ),
@@ -471,7 +412,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       color: _primaryBlue,
                       shape: BoxShape.circle,
                     ),
-                    constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                    constraints:
+                        const BoxConstraints(minWidth: 20, minHeight: 20),
                     child: Center(
                       child: Text(
                         '$_totalCartQty',
@@ -585,7 +527,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   color: const Color(0xFFEAF1FF),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.smart_toy_outlined, color: _primaryBlue, size: 20),
+                child: const Icon(Icons.smart_toy_outlined,
+                    color: _primaryBlue, size: 20),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -594,7 +537,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     Text(
                       'GalonKu AI',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                     ),
                     Text(
                       'Asisten Cerdas Pesan Air • Ketuk Buka AI',
@@ -672,7 +616,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     },
                     decoration: const InputDecoration(
                       hintText: 'Tanya AI atau ketik pesanan galonmu...',
-                      hintStyle: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                      hintStyle:
+                          TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                       border: InputBorder.none,
                     ),
                   ),
@@ -718,7 +663,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         visualDensity: VisualDensity.compact,
       ),
-      child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      child: Text(label,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
     );
   }
 
@@ -731,7 +677,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             const Text(
               'Kategori Air',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A)),
             ),
             Material(
               color: Colors.transparent,
@@ -741,7 +690,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Text(
                     'Lihat Semua',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _primaryBlue),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: _primaryBlue),
                   ),
                 ),
               ),
@@ -759,7 +711,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: ChoiceChip(
                   label: Text(_categories[index]),
                   selected: selected,
-                  onSelected: (_) => setState(() => _selectedCategoryIndex = index),
+                  onSelected: (_) =>
+                      setState(() => _selectedCategoryIndex = index),
                   selectedColor: _primaryBlue,
                   backgroundColor: Colors.white,
                   labelStyle: TextStyle(
@@ -791,7 +744,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             Text(
               'Paling Sering Dipesan',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A)),
             ),
             SizedBox(height: 2),
             Text(
@@ -808,7 +764,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           child: const Text(
             '⚡ Kilat',
-            style: TextStyle(color: _primaryBlue, fontWeight: FontWeight.w700, fontSize: 12),
+            style: TextStyle(
+                color: _primaryBlue, fontWeight: FontWeight.w700, fontSize: 12),
           ),
         ),
       ],
@@ -829,7 +786,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return Center(
             child: Column(
               children: [
-                Text('Gagal memuat produk: ${snapshot.error}', textAlign: TextAlign.center),
+                Text('Gagal memuat produk: ${snapshot.error}',
+                    textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 ElevatedButton(
                   onPressed: _reloadProducts,
@@ -843,15 +801,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final allItems = snapshot.data ?? [];
         final items = allItems.where((item) {
           final matchCategory = _matchesCategory(item, _selectedCategoryIndex);
-          final matchQuery =
-              _searchQuery.isEmpty || item.name.toLowerCase().contains(_searchQuery);
+          final matchQuery = _searchQuery.isEmpty ||
+              item.name.toLowerCase().contains(_searchQuery);
           return matchCategory && matchQuery;
         }).toList();
 
         if (items.isEmpty) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: Text('Produk tidak ditemukan pada kategori ini')),
+            child:
+                Center(child: Text('Produk tidak ditemukan pada kategori ini')),
           );
         }
 
@@ -904,7 +863,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               ),
-              const Icon(Icons.favorite_border, size: 18, color: Color(0xFF94A3B8)),
+              const Icon(Icons.favorite_border,
+                  size: 18, color: Color(0xFF94A3B8)),
             ],
           ),
           const SizedBox(height: 8),
@@ -937,7 +897,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       bottom: 6,
                       right: 6,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE2E8F0),
                           borderRadius: BorderRadius.circular(6),
@@ -987,7 +948,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: _primaryBlue,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
                 elevation: 0,
               ),
               child: Text(
@@ -1017,7 +979,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               color: const Color(0xFFEAF1FF),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.local_shipping_outlined, color: _primaryBlue),
+            child:
+                const Icon(Icons.local_shipping_outlined, color: _primaryBlue),
           ),
           const SizedBox(width: 12),
           const Expanded(
@@ -1044,39 +1007,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             style: TextButton.styleFrom(
               backgroundColor: const Color(0xFFEAF1FF),
               foregroundColor: _primaryBlue,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
-            child: const Text('Lacak', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: const Text('Lacak',
+                style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildBottomNav() {
-    return BottomNavigationBar(
-      currentIndex: _selectedNavIndex,
-      onTap: (index) {
-        if (index == 0) return;
-        if (index == 1) {
-          _navigateSafely('/products');
-        } else if (index == 2) {
-          _navigateSafely('/history');
-        } else if (index == 3) {
-          _navigateSafely('/profile');
-        }
-      },
-      type: BottomNavigationBarType.fixed,
-      selectedItemColor: _primaryBlue,
-      unselectedItemColor: const Color(0xFF64748B),
-      selectedFontSize: 11.5,
-      unselectedFontSize: 11.5,
-      items: const [
-        BottomNavigationBarItem(icon: Icon(Icons.water_drop), label: 'Beranda'),
-        BottomNavigationBarItem(icon: Icon(Icons.storefront_outlined), label: 'Produk'),
-        BottomNavigationBarItem(icon: Icon(Icons.receipt_long_outlined), label: 'Riwayat'),
-        BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Profil'),
-      ],
     );
   }
 }
