@@ -1,7 +1,9 @@
 ﻿import 'package:flutter/material.dart';
-import '../../../../core/api/cart_service.dart';
-import '../../../../core/api/order_service.dart';
-import '../../../../core/api/profile_service.dart';
+import 'package:flutter/services.dart';
+import 'package:galonku_mobile_frontend/core/api/cart_service.dart';
+import 'package:galonku_mobile_frontend/core/api/order_service.dart';
+import 'package:galonku_mobile_frontend/core/api/profile_service.dart';
+import 'package:galonku_mobile_frontend/features/payment/presentation/screens/qris_payment_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -14,12 +16,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   static const Color primaryBlue = Color(0xFF0061D5);
   static const Color lightBgColor = Color(0xFFF4F7FF);
 
+  static const String _adminBcaAccountNumber = '8841029384';
+  static const String _adminBcaAccountName = 'GalonKu Official Admin';
+
   List _orderItems = [];
-  String _recipientName = 'Budi';
+  String _recipientName = 'Pengguna GalonKu';
   String _recipientPhone = '0812-3456-7890';
-  String _addressTitle = 'Kost Sakura, Kamar 204';
-  String _addressDetail =
-      'Jl. Melati No. 12, RT 03 / RW 02, Kebayoran Baru, Jakarta Selatan 12160';
+  String _addressTitle = 'Alamat Utama';
+  String _addressDetail = 'Jalan Kelompok Asri No. 112';
   String _deliveryNote =
       'Taruh di depan pintu kamar 204 lantai 2, ketuk 2x jika galon sudah ditaruh.';
   String _deliveryMethod = 'Drop Off (Diantar Kurir)';
@@ -39,8 +43,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _initCheckoutData();
   }
 
-  /// Pick Up = Ambil sendiri di depot (Gratis / tanpa ongkir)
-  /// Drop Off = Diantar kurir ke alamat (Ada ongkir Rp 5.000)
   bool _isPickUpSelf(String method) {
     final lower = method.toLowerCase();
     return lower.contains('pick up') ||
@@ -51,15 +53,48 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   bool get _isSelfPickup => _isPickUpSelf(_deliveryMethod);
 
+  String _resolveAssetImage(String title, String? rawImage) {
+    final lower = title.toLowerCase();
+    if (lower.contains('amidis') || lower.contains('amdis')) {
+      return 'assets/amidis.png';
+    }
+    if (lower.contains('le minerale') || lower.contains('leminerale')) {
+      return 'assets/leminerale.png';
+    }
+    if (lower.contains('cleo')) {
+      return 'assets/cleo.png';
+    }
+    if (lower.contains('vit')) {
+      return 'assets/vit.png';
+    }
+    if (lower.contains('aqua')) {
+      return 'assets/aqua.png';
+    }
+    if (rawImage != null &&
+        rawImage.trim().isNotEmpty &&
+        !rawImage.contains('assets/images/')) {
+      return rawImage;
+    }
+    return 'assets/aqua.png';
+  }
+
   Future<void> _initCheckoutData() async {
     try {
       final prof = await ProfileService.getProfile();
       final pData = (prof['data'] ?? {}) as Map;
-      if (pData['name'] != null && pData['name'].toString().isNotEmpty) {
-        _recipientName = pData['name'].toString();
+      if (pData['name'] != null && pData['name'].toString().trim().isNotEmpty) {
+        _recipientName = pData['name'].toString().trim();
       }
-      if (pData['phone'] != null && pData['phone'].toString().isNotEmpty) {
-        _recipientPhone = pData['phone'].toString();
+      if (pData['phone'] != null &&
+          pData['phone'].toString().trim().isNotEmpty) {
+        _recipientPhone = pData['phone'].toString().trim();
+      }
+      if (pData['address'] != null &&
+          pData['address'].toString().trim().isNotEmpty) {
+        _addressTitle = _recipientPhone.isNotEmpty
+            ? '$_recipientName • $_recipientPhone'
+            : _recipientName;
+        _addressDetail = pData['address'].toString().trim();
       }
     } catch (_) {}
 
@@ -74,21 +109,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         final m = Map.from(e as Map);
         final qty = (m['quantity'] ?? m['qty'] ?? 1) as int;
         final unitPrice = (m['unitPrice'] ?? m['price'] ?? 20000) as int;
+        final title = m['title']?.toString() ??
+            m['name']?.toString() ??
+            'Aqua Galon Isi Ulang 19L';
         return {
           'id': m['id']?.toString() ?? '1',
           'productId': m['productId']?.toString() ?? '1',
-          'title': m['title']?.toString() ??
-              m['name']?.toString() ??
-              'Aqua Galon Isi Ulang 19L',
+          'title': title,
           'subtitle': m['subtitle']?.toString() ??
               m['variant']?.toString() ??
               'Refill / Tukar Galon Kosong',
           'unitPrice': unitPrice,
           'quantity': qty,
           'totalPrice': unitPrice * qty,
-          'imagePath': m['imagePath']?.toString() ??
-              m['image']?.toString() ??
-              'assets/images/Aqua.png',
+          'imagePath': _resolveAssetImage(
+            title,
+            (m['imagePath'] ?? m['image'])?.toString(),
+          ),
         };
       }).toList();
 
@@ -99,8 +136,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       setState(() {
         _orderItems = parsedItems;
-        _addressTitle = args['addressTitle']?.toString() ?? _addressTitle;
-        _addressDetail = args['addressDetail']?.toString() ?? _addressDetail;
+        if (args['addressTitle'] != null &&
+            args['addressTitle'].toString().trim().isNotEmpty) {
+          _addressTitle = args['addressTitle'].toString().trim();
+        }
+        if (args['addressDetail'] != null &&
+            args['addressDetail'].toString().trim().isNotEmpty) {
+          _addressDetail = args['addressDetail'].toString().trim();
+        }
         _deliveryMethod = methodFromArgs;
         _shippingFee = selfPickup
             ? 0
@@ -119,17 +162,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         final m = Map.from(item as Map);
         final qty = (m['qty'] ?? m['quantity'] ?? 1) as int;
         final price = (m['price'] ?? m['unitPrice'] ?? 20000) as int;
+        final title = m['name']?.toString() ??
+            m['title']?.toString() ??
+            'Aqua Galon Isi Ulang 19L';
         return {
           'id': m['id']?.toString() ?? '1',
           'productId': m['productId']?.toString() ?? '1',
-          'title': m['name']?.toString() ??
-              m['title']?.toString() ??
-              'Aqua Galon Isi Ulang 19L',
+          'title': title,
           'subtitle': m['variant']?.toString() ?? 'Refill / Tukar Galon Kosong',
           'unitPrice': price,
           'quantity': qty,
           'totalPrice': price * qty,
-          'imagePath': m['image']?.toString() ?? 'assets/images/Aqua.png',
+          'imagePath': _resolveAssetImage(title, m['image']?.toString()),
         };
       }).toList();
       _shippingFee = _isSelfPickup ? 0 : 5000;
@@ -188,7 +232,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             TextField(
               controller: titleCtrl,
               decoration: const InputDecoration(
-                labelText: 'Nama Tempat / Kost',
+                labelText: 'Nama Penerima / Tempat',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -267,6 +311,235 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  Future<void> _showManualBcaDialog(Map<String, dynamic> navArgs) async {
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF2FF),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'BCA',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                  color: Color(0xFF00529C),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Transfer Bank BCA',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Silakan transfer sesuai total tagihan ke rekening BCA Admin berikut:',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade700,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F6FD),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFDBEAFE)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'NOMOR REKENING BCA ADMIN',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey.shade600,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const SelectableText(
+                        _adminBcaAccountNumber,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF00529C),
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(
+                            const ClipboardData(text: _adminBcaAccountNumber),
+                          );
+                          _showNotification('Nomor rekening BCA disalin');
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFBFDBFE)),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.copy, size: 14, color: primaryBlue),
+                              SizedBox(width: 4),
+                              Text(
+                                'Salin',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: primaryBlue,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'a.n. $_adminBcaAccountName',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Total Transfer',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        'Rp ${_formatPrice(_grandTotal)}',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: primaryBlue,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(
+                            ClipboardData(text: _grandTotal.toString()),
+                          );
+                          _showNotification('Nominal transfer disalin');
+                        },
+                        child: const Icon(
+                          Icons.copy,
+                          size: 15,
+                          color: primaryBlue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'ID Pesanan: ${navArgs['orderId']}',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.pushReplacementNamed(context, '/history');
+            },
+            child: const Text(
+              'Lihat Riwayat',
+              style: TextStyle(color: Colors.grey),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryBlue,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              if (_isSelfPickup) {
+                _showNotification(
+                    'Pesanan dicatat! Silakan ambil di Depot GalonKu.');
+                Navigator.pushReplacementNamed(context, '/history');
+              } else {
+                Navigator.pushReplacementNamed(
+                  context,
+                  '/tracking',
+                  arguments: navArgs,
+                );
+              }
+            },
+            child: const Text(
+              'Saya Sudah Transfer',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _submitOrder() async {
     if (_orderItems.isEmpty) {
       _showNotification('Tidak ada produk di pesanan', isError: true);
@@ -293,38 +566,68 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       };
     }).toList();
 
+    final normalizedPaymentForApi =
+        _selectedPayment == 'Tunai (COD)' ? 'cod' : _selectedPayment;
+
     final res = await OrderService.createOrder(
       items: typedItems,
       addressTitle: _addressTitle,
       addressDetail: _addressDetail,
       deliveryMethod: _deliveryMethod,
-      paymentMethod: _selectedPayment,
+      paymentMethod: normalizedPaymentForApi,
       subtotal: _subtotal,
       deliveryFee: _activeDeliveryFee,
       totalAmount: _grandTotal,
+      notes: _deliveryNote,
     );
+
+    await CartService.clearCart();
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
 
-    final orderId = res['orderId']?.toString() ??
+    final orderMap = res['order'] is Map ? res['order'] as Map : {};
+    final orderId = orderMap['id']?.toString() ??
+        res['orderId']?.toString() ??
         'GK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}';
 
-    final navArgs = {
+    final snapUrl = (orderMap['redirect_url'] ??
+            orderMap['snapUrl'] ??
+            res['redirect_url'] ??
+            res['snapUrl'])
+        ?.toString();
+
+    final navArgs = <String, dynamic>{
       'orderId': orderId,
       'productName': productSummary,
       'totalPrice': _grandTotal,
       'paymentMethod': _selectedPayment,
       'deliveryMethod': _deliveryMethod,
       'address': '$_addressTitle, $_addressDetail',
+      if (snapUrl != null && snapUrl.isNotEmpty) 'snapUrl': snapUrl,
     };
 
-    if (_selectedPayment == 'QRIS' ||
-        _selectedPayment == 'GoPay' ||
-        _selectedPayment == 'BCA Virtual Account') {
-      Navigator.pushNamed(context, '/qris', arguments: navArgs);
+    if (_selectedPayment == 'Transfer Bank BCA') {
+      await _showManualBcaDialog(navArgs);
+    } else if (_selectedPayment == 'QRIS' || _selectedPayment == 'GoPay') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          settings: RouteSettings(arguments: navArgs),
+          builder: (_) => QrisPaymentScreen(
+            totalAmount: _grandTotal,
+            midtransOrderId: orderId,
+            paymentMethod: _selectedPayment,
+          ),
+        ),
+      );
     } else {
-      Navigator.pushReplacementNamed(context, '/tracking', arguments: navArgs);
+      _showNotification(
+        _isSelfPickup
+            ? 'Pesanan COD dicatat! Silakan ambil & bayar di Depot GalonKu.'
+            : 'Pesanan COD berhasil dibuat! Cek status di Riwayat Pesanan.',
+      );
+      Navigator.pushNamedAndRemoveUntil(context, '/history', (route) => false);
     }
   }
 
@@ -666,7 +969,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       border: Border.all(color: Colors.grey.shade200),
                     ),
                     child: Image.asset(
-                      item['imagePath']?.toString() ?? 'assets/images/Aqua.png',
+                      item['imagePath']?.toString() ?? 'assets/aqua.png',
                       fit: BoxFit.contain,
                       errorBuilder: (_, _, _) => const Icon(
                         Icons.water_drop,
@@ -800,27 +1103,29 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       {
         'id': 'QRIS',
         'title': 'QRIS',
-        'subtitle': 'GoPay, OVO, DANA, BCA, dll • Scan QR Instan',
+        'subtitle': 'GoPay, OVO, DANA, BCA, dll • Scan QR Instan (Midtrans)',
         'badge': null,
         'leadingType': 'qris',
       },
       {
         'id': 'GoPay',
         'title': 'GoPay',
-        'subtitle': 'Saldo Rp 145.000',
-        'badge': 'Terpilih',
+        'subtitle': 'Bayar instan via Midtrans GoPay',
+        'badge': null,
         'leadingType': 'gopay',
       },
       {
-        'id': 'BCA Virtual Account',
-        'title': 'BCA Virtual Account',
-        'subtitle': 'Verifikasi otomatis instan',
+        'id': 'Transfer Bank BCA',
+        'title': 'Transfer Bank BCA',
+        'subtitle': 'Transfer ke nomor rekening BCA Admin',
         'badge': null,
         'leadingType': 'bca',
       },
       {
         'id': 'Tunai (COD)',
-        'title': 'Bayar di Tempat (COD Kurir)',
+        'title': _isSelfPickup
+            ? 'Bayar di Tempat (COD Depot)'
+            : 'Bayar di Tempat (COD Kurir)',
         'subtitle': _isSelfPickup
             ? 'Bayar tunai langsung saat mengambil di depot'
             : 'Siapkan uang pas saat kurir tiba',

@@ -1,8 +1,7 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import '../../../../core/api/api_config.dart';
 import '../../../../core/api/cart_service.dart';
+import '../../../../core/api/ai_service.dart';
 
 class ChatMessage {
   final String text;
@@ -31,9 +30,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final AiService _aiService = AiService();
 
   late List<ChatMessage> _messages;
-  String _userAddress = 'Kost Sakura, Kamar 204';
+  String _userAddress = 'Alamat belum diatur';
   bool _isTyping = false;
 
   @override
@@ -42,21 +42,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     _messages = [
       ChatMessage(
         text:
-            'Halo Kak! 👋 Ada yang bisa GalonKu Bot bantu hari ini? Mau pesan ulang galon, cek status kurir, atau tanya rekomendasi air mineral berkualitas?',
+            'Halo Kak! 👋 Ada yang bisa GalonKu Bot bantu hari ini? Mau pesan galon, cek status pesanan, atau tanya rekomendasi air mineral berkualitas?',
         isUser: false,
         time: _currentTimeString(),
-      ),
-      ChatMessage(
-        text: 'Mau pesan 2 Aqua galon isi ulang buat ke Kost Sakura kamar 204 dong',
-        isUser: true,
-        time: _currentTimeString(),
-      ),
-      ChatMessage(
-        text:
-            'Tentu! Saya sudah meracik ringkasan pesanan instan Kakak sesuai lokasi terdaftar:',
-        isUser: false,
-        time: _currentTimeString(),
-        customCard: _buildQuickOrderCard(),
       ),
     ];
     _loadUserAddress();
@@ -79,6 +67,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     return '$hour:$minute WIB';
   }
 
+  String _rp(num n) {
+    final s = n.toInt().toString();
+    final withDots =
+        s.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '.');
+    return 'Rp $withDots';
+  }
+
   @override
   void dispose() {
     _messageController.dispose();
@@ -98,34 +93,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
-  String _generateSmartReply(String userMessage) {
-    final q = userMessage.toLowerCase();
-    if (q.contains('estimasi') || q.contains('lama') || q.contains('kurir')) {
-      return 'Estimasi pengantaran kurir GalonKu rata-rata 20–35 menit untuk jarak ≤ 3 km dari depot terdekat. Kakak juga bisa pantau posisi kurir secara langsung di menu Tracking Pesanan ya!';
-    }
-    if (q.contains('cod') || q.contains('bayar') || q.contains('qris')) {
-      return 'Bisa banget Kak! GalonKu mendukung pembayaran Tunai saat tiba (COD) maupun QRIS instan (GoPay, OVO, DANA, ShopeePay, dan Mobile Banking).';
-    }
-    if (q.contains('aqua') || q.contains('le minerale') || q.contains('beda')) {
-      return 'Aqua 19L menggunakan sistem tukar galon isi ulang yang disterilisasi higienis di depot resmi (Rp 20.000). Sedangkan Le Minerale 15L memakai galon sekali pakai bersegel pabrik (Rp 22.000), praktis tanpa perlu tukar galon kosong.';
-    }
-    if (q.contains('pesan') || q.contains('order') || q.contains('galon')) {
-      return 'Siap Kak! Silakan klik tombol "Pesan Sekarang" pada kartu rincian di atas atau pilih jumlah galon yang diinginkan di halaman Produk.';
-    }
-    return 'Siap Kak! Pesan Kakak sudah diteruskan ke layanan pelanggan & kurir GalonKu. Ada lagi yang bisa kami bantu?';
-  }
-
   Future<void> _sendMessage([String? textToSend]) async {
-    final text = textToSend ?? _messageController.text.trim();
-    if (text.isEmpty) return;
+    final text = (textToSend ?? _messageController.text).trim();
+    if (text.isEmpty || _isTyping) return;
 
     setState(() {
       _messages.add(
-        ChatMessage(
-          text: text,
-          isUser: true,
-          time: _currentTimeString(),
-        ),
+        ChatMessage(text: text, isUser: true, time: _currentTimeString()),
       );
       _isTyping = true;
     });
@@ -133,31 +107,19 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     _messageController.clear();
     _scrollToBottom();
 
-    String replyText = _generateSmartReply(text);
-    bool attachOrderCard = text.toLowerCase().contains('pesan 2');
+    String replyText;
+    Widget? card;
 
     try {
-      final token = await ApiConfig.getToken();
-      final response = await http
-          .post(
-            Uri.parse('${ApiConfig.baseUrl}/chatbot'),
-            headers: {
-              'Content-Type': 'application/json',
-              if (token != null && token.toString().isNotEmpty)
-                'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode({'message': text}),
-          )
-          .timeout(const Duration(seconds: 6));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final serverReply = data['reply'] ?? data['message'] ?? data['response'];
-        if (serverReply != null && serverReply.toString().trim().isNotEmpty) {
-          replyText = serverReply.toString();
-        }
+      final res = await _aiService.chat(text);
+      replyText = res.reply;
+      if (res.isOrderCard) {
+        card = _buildQuickOrderCard(res.orderCard!);
       }
-    } catch (_) {}
+    } catch (e) {
+      replyText =
+          'Maaf Kak, ada kendala: ${e.toString().replaceFirst('Exception: ', '')}';
+    }
 
     if (!mounted) return;
     setState(() {
@@ -167,19 +129,19 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           text: replyText,
           isUser: false,
           time: _currentTimeString(),
-          customCard: attachOrderCard ? _buildQuickOrderCard() : null,
+          customCard: card,
         ),
       );
     });
     _scrollToBottom();
   }
 
-  Future<void> _processQuickOrderCheckout() async {
+  Future<void> _processQuickOrderCheckout(OrderCard o) async {
     await CartService.addToCart(
-      productId: '1',
-      name: 'Aqua Galon Isi Ulang 19L',
-      price: 20000,
-      qty: 2,
+      productId: o.productId.toString(),
+      name: o.productName,
+      price: o.unitPrice.toInt(),
+      qty: o.quantity,
       image: 'assets/images/Aqua.png',
     );
     if (!mounted) return;
@@ -228,7 +190,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 child: Image.asset(
                   'assets/images/login-galonku.png',
                   fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Icon(
+                  errorBuilder: (context, error, stackTrace) => const Icon(
                     Icons.smart_toy,
                     color: primaryBlue,
                     size: 20,
@@ -269,12 +231,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               child: SingleChildScrollView(
                 controller: _scrollController,
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Column(
                   children: [
                     Center(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 4),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE8EEF9),
                           borderRadius: BorderRadius.circular(12),
@@ -349,7 +313,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: const Color(0xFFDDF5F7),
                         borderRadius: BorderRadius.circular(6),
@@ -420,14 +385,16 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 color: primaryBlue,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.storefront, color: Colors.white, size: 18),
+              child:
+                  const Icon(Icons.storefront, color: Colors.white, size: 18),
             ),
             const SizedBox(width: 8),
           ],
           Flexible(
             child: Column(
-              crossAxisAlignment:
-                  msg.isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: msg.isUser
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
               children: [
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -450,7 +417,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   child: Text(
                     msg.text,
                     style: TextStyle(
-                      color: msg.isUser ? Colors.white : const Color(0xFF2C3E50),
+                      color:
+                          msg.isUser ? Colors.white : const Color(0xFF2C3E50),
                       fontSize: 13,
                       height: 1.4,
                     ),
@@ -466,7 +434,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   children: [
                     Text(
                       msg.time,
-                      style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                      style:
+                          TextStyle(fontSize: 10, color: Colors.grey.shade500),
                     ),
                     if (msg.isUser) ...[
                       const SizedBox(width: 4),
@@ -484,7 +453,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
-  Widget _buildQuickOrderCard() {
+  Widget _buildQuickOrderCard(OrderCard o) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -537,7 +506,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     child: Image.asset(
                       'assets/images/Aqua.png',
                       fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) =>
+                      errorBuilder: (context, error, stackTrace) =>
                           const Icon(Icons.water_drop, color: primaryBlue),
                     ),
                   ),
@@ -547,9 +516,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Aqua Galon Isi Ulang 19L',
-                        style: TextStyle(
+                      Text(
+                        o.productName,
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                           color: Colors.black87,
@@ -557,13 +526,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '2 Galon x Rp 20.000',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        '${o.quantity} Galon x ${_rp(o.unitPrice)}',
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade600),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        'Rp 40.000',
-                        style: TextStyle(
+                      Text(
+                        _rp(o.subtotal),
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                           color: primaryBlue,
@@ -587,7 +557,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.location_on_outlined, color: primaryBlue, size: 16),
+                    const Icon(Icons.location_on_outlined,
+                        color: primaryBlue, size: 16),
                     const SizedBox(width: 4),
                     Text(
                       'TUJUAN PENGANTARAN',
@@ -603,22 +574,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.only(left: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _userAddress,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      const Text(
-                        'Jl. Cempaka No. 12, Kel. Menteng',
-                        style: TextStyle(fontSize: 10, color: Colors.grey),
-                      ),
-                    ],
+                  child: Text(
+                    o.deliveryAddress ?? _userAddress,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: Colors.black87,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -631,14 +593,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                             color: Colors.teal, size: 16),
                         const SizedBox(width: 6),
                         Text(
-                          'Ongkir Reguler (≤3 km)',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                          'Ongkir Reguler',
+                          style: TextStyle(
+                              fontSize: 11, color: Colors.grey.shade700),
                         ),
                       ],
                     ),
-                    const Text(
-                      'Rp 5.000',
-                      style: TextStyle(
+                    Text(
+                      _rp(o.deliveryFee),
+                      style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
@@ -660,16 +623,16 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  const Text(
-                    'Rp 45.000',
-                    style: TextStyle(
+                  Text(
+                    _rp(o.total),
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
                       color: primaryBlue,
                     ),
                   ),
                   Text(
-                    'Estimasi sampai: ~25-35 menit',
+                    'Estimasi sampai: ~${o.estimatedTime}',
                     style: TextStyle(fontSize: 9, color: Colors.teal.shade700),
                   ),
                 ],
@@ -681,8 +644,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             width: double.infinity,
             height: 42,
             child: ElevatedButton.icon(
-              onPressed: _processQuickOrderCheckout,
-              icon: const Icon(Icons.shopping_cart_outlined, size: 16, color: Colors.white),
+              onPressed: () => _processQuickOrderCheckout(o),
+              icon: const Icon(Icons.shopping_cart_outlined,
+                  size: 16, color: Colors.white),
               label: const Text(
                 'Pesan Sekarang',
                 style: TextStyle(
@@ -839,13 +803,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         ),
                         border: InputBorder.none,
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 10),
                       ),
                     ),
                   ),
                   InkWell(
                     onTap: () => _showNotification('Merekam suara...'),
-                    child: Icon(Icons.mic_none, size: 20, color: Colors.grey.shade500),
+                    child: Icon(Icons.mic_none,
+                        size: 20, color: Colors.grey.shade500),
                   ),
                 ],
               ),
