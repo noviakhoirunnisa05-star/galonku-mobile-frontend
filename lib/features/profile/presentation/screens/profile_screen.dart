@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/api/api_config.dart';
 import '../../../../core/api/profile_service.dart';
+import '../../../../shared/widgets/galonku_footer.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -23,7 +24,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Uint8List? _avatarBytes;
   bool _isLoading = true;
   bool _isSaving = false;
-  int _currentIndex = 3;
 
   @override
   void initState() {
@@ -247,21 +247,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             fontSize: 18,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.water_drop_outlined, color: primaryBlue),
-            onPressed: () {
-              _showNotification('Informasi Layanan GalonKu');
-            },
-          ),
-        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SafeArea(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 20.0),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16.0, vertical: 20.0),
                 child: Column(
                   children: [
                     Center(
@@ -367,22 +360,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               }
                             },
                             decoration: InputDecoration(
-                              prefixIcon: const Icon(Icons.person_outline, size: 20),
+                              prefixIcon:
+                                  const Icon(Icons.person_outline, size: 20),
                               filled: true,
                               fillColor: const Color(0xFFF8F9FA),
                               contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 14),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey.shade200),
+                                borderSide:
+                                    BorderSide(color: Colors.grey.shade200),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey.shade200),
+                                borderSide:
+                                    BorderSide(color: Colors.grey.shade200),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: primaryBlue),
+                                borderSide:
+                                    const BorderSide(color: primaryBlue),
                               ),
                             ),
                           ),
@@ -402,22 +399,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             onChanged: (_) => setState(() {}),
                             decoration: InputDecoration(
                               hintText: 'Contoh: 081234567890',
-                              prefixIcon: const Icon(Icons.phone_outlined, size: 20),
+                              prefixIcon:
+                                  const Icon(Icons.phone_outlined, size: 20),
                               filled: true,
                               fillColor: const Color(0xFFF8F9FA),
                               contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 14),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey.shade200),
+                                borderSide:
+                                    BorderSide(color: Colors.grey.shade200),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey.shade200),
+                                borderSide:
+                                    BorderSide(color: Colors.grey.shade200),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: primaryBlue),
+                                borderSide:
+                                    const BorderSide(color: primaryBlue),
                               ),
                             ),
                           ),
@@ -453,7 +454,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               color: const Color(0xFFF2F6FF),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                  color: const Color.fromRGBO(0, 97, 213, 0.15)),
+                                  color:
+                                      const Color.fromRGBO(0, 97, 213, 0.15)),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -513,10 +515,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
-                              onPressed: _isSaving ? null : () => _saveProfile(),
+                              onPressed:
+                                  _isSaving ? null : () => _saveProfile(),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: primaryBlue,
-                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 16),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -548,7 +552,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 20),
                     TextButton.icon(
                       onPressed: () => _showLogoutDialog(context),
-                      icon: const Icon(Icons.logout, color: Colors.red, size: 18),
+                      icon:
+                          const Icon(Icons.logout, color: Colors.red, size: 18),
                       label: const Text(
                         'Keluar dari Akun',
                         style: TextStyle(
@@ -563,44 +568,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
             ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() => _currentIndex = index);
-          const routes = ['/dashboard', '/products', '/history', '/profile'];
-          if (index != 3) {
-            Navigator.pushReplacementNamed(context, routes[index]);
-          }
-        },
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: primaryBlue,
-        unselectedItemColor: Colors.grey.shade500,
-        showUnselectedLabels: true,
-        selectedFontSize: 11,
-        unselectedFontSize: 11,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.water_drop_outlined),
-            activeIcon: Icon(Icons.water_drop),
-            label: 'Beranda',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.storefront_outlined),
-            activeIcon: Icon(Icons.storefront),
-            label: 'Produk',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.receipt_long_outlined),
-            activeIcon: Icon(Icons.receipt_long),
-            label: 'Riwayat',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: 'Profil',
-          ),
-        ],
-      ),
+      bottomNavigationBar: const GalonKuFooter(currentIndex: 3),
     );
   }
 
@@ -609,9 +577,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (BuildContext ctx) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('Keluar Akun'),
-          content: const Text('Apakah Anda yakin ingin keluar dari akun GalonKu?'),
+          content:
+              const Text('Apakah Anda yakin ingin keluar dari akun GalonKu?'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
@@ -626,7 +596,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Navigator.pushNamedAndRemoveUntil(
                     context, '/login', (route) => false);
               },
-              child: const Text('Keluar', style: TextStyle(color: Colors.white)),
+              child:
+                  const Text('Keluar', style: TextStyle(color: Colors.white)),
             ),
           ],
         );

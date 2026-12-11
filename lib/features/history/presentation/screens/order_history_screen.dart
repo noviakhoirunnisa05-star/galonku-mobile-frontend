@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import '../../../../core/api/api_config.dart';
 import '../../../../core/api/order_service.dart';
 import '../../../../core/api/cart_service.dart';
+import '../../../../shared/widgets/galonku_footer.dart';
+import '../../../../shared/widgets/galonku_header.dart';
 import '../../../order_tracking/presentation/screens/order_tracking_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
@@ -13,8 +14,6 @@ class OrderHistoryScreen extends StatefulWidget {
 
 class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   String _selectedTab = 'Semua';
-  int _selectedNavIndex = 2;
-  String _userName = 'Rosi';
   bool _isLoading = true;
 
   final List _defaultOrders = [
@@ -28,7 +27,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       'items': [
         {
           'productId': '1',
-          'image': 'assets/images/Aqua.png',
+          'image': 'assets/aqua.png',
           'name': 'Aqua Galon Isi Ulang 19L',
           'desc': 'Isi ulang higienis sterilisasi',
           'price': 'Rp 40.000',
@@ -38,7 +37,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
         },
         {
           'productId': '2',
-          'image': 'assets/images/leminerale.png',
+          'image': 'assets/leminerale.png',
           'name': 'Le Minerale 15L',
           'desc': 'Galon sekali pakai higienis',
           'price': 'Rp 22.000',
@@ -60,7 +59,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       'items': [
         {
           'productId': '1',
-          'image': 'assets/images/Aqua.png',
+          'image': 'assets/aqua.png',
           'name': 'Aqua Galon Isi Ulang 19L',
           'desc': 'Diterima oleh Pak Rahmat (Satpam)',
           'price': 'Rp 40.000',
@@ -82,7 +81,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       'items': [
         {
           'productId': '2',
-          'image': 'assets/images/leminerale.png',
+          'image': 'assets/leminerale.png',
           'name': 'Le Minerale 15L',
           'desc': 'Diterima langsung di depan pintu',
           'price': 'Rp 22.000',
@@ -104,13 +103,27 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     _loadData();
   }
 
+  String _resolveProductImage(String productName) {
+    final lower = productName.toLowerCase();
+    if (lower.contains('le minerale') || lower.contains('leminerale')) {
+      return 'assets/leminerale.png';
+    }
+    if (lower.contains('cleo')) return 'assets/cleo.png';
+    if (lower.contains('vit')) return 'assets/vit.png';
+    if (lower.contains('amidis') || lower.contains('amdis')) {
+      return 'assets/amidis.png';
+    }
+    return 'assets/aqua.png';
+  }
+
   Future<void> _loadData() async {
-    final user = await ApiConfig.getUser();
     final fetched = await OrderService.getOrders();
 
     final List mappedFromApi = fetched.map((raw) {
       final statusRaw = (raw['status'] ?? 'DIPROSES').toString().toUpperCase();
-      final isDone = statusRaw == 'SELESAI' || statusRaw == 'COMPLETED' || statusRaw == 'DELIVERED';
+      final isDone = statusRaw == 'SELESAI' ||
+          statusRaw == 'COMPLETED' ||
+          statusRaw == 'DELIVERED';
       final isCancelled = statusRaw == 'DIBATALKAN' || statusRaw == 'CANCELLED';
       final rawItems = (raw['items'] is List) ? raw['items'] as List : [];
 
@@ -118,10 +131,11 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
           ? [
               {
                 'productId': '1',
-                'image': 'assets/images/Aqua.png',
+                'image': 'assets/aqua.png',
                 'name': 'Galon Air Mineral 19L',
                 'desc': 'Pesanan GalonKu Resmi',
-                'price': 'Rp ${_formatPrice((raw['total_amount'] ?? raw['totalAmount'] ?? 25000) as num)}',
+                'price':
+                    'Rp ${_formatPrice((raw['total_amount'] ?? raw['totalAmount'] ?? 25000) as num)}',
                 'unitPrice': 20000,
                 'qtyInt': 1,
                 'qty': '1x',
@@ -129,11 +143,14 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
             ]
           : rawItems.map((it) {
               final qty = (it['quantity'] ?? it['qty'] ?? 1) as num;
-              final price = (it['price'] ?? 20000) as num;
+              final price = (it['unitPrice'] ?? it['price'] ?? 20000) as num;
+              final title =
+                  (it['title'] ?? it['name'] ?? 'Galon Air Mineral 19L')
+                      .toString();
               return {
                 'productId': (it['productId'] ?? '1').toString(),
-                'image': 'assets/images/Aqua.png',
-                'name': (it['title'] ?? it['name'] ?? 'Galon Air Mineral 19L').toString(),
+                'image': _resolveProductImage(title),
+                'name': title,
                 'desc': 'Isi ulang higienis sterilisasi',
                 'price': 'Rp ${_formatPrice(price * qty)}',
                 'unitPrice': price.toInt(),
@@ -142,12 +159,17 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
               };
             }).toList();
 
-      final totalNum = (raw['total_amount'] ?? raw['totalAmount'] ?? 45000) as num;
+      final totalNum =
+          (raw['total_amount'] ?? raw['totalAmount'] ?? 45000) as num;
       final idStr = (raw['id'] ?? raw['orderId'] ?? '882190').toString();
 
       return {
         'date': 'Terbaru',
-        'orderId': idStr.startsWith('#') || idStr.startsWith('ORD') ? idStr : '#GK-$idStr',
+        'orderId': idStr.startsWith('#') ||
+                idStr.startsWith('ORD') ||
+                idStr.startsWith('GK')
+            ? idStr
+            : '#GK-$idStr',
         'rawId': int.tryParse(idStr.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1,
         'status': isDone
             ? 'SELESAI'
@@ -164,9 +186,6 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
 
     if (!mounted) return;
     setState(() {
-      if (user != null && (user['name'] ?? '').toString().isNotEmpty) {
-        _userName = user['name'].toString().split(' ').first;
-      }
       _orders = [...mappedFromApi, ..._defaultOrders];
       _isLoading = false;
     });
@@ -174,9 +193,9 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
 
   String _formatPrice(num amount) {
     return amount.toInt().toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]}.',
-    );
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]}.',
+        );
   }
 
   void _openOrderDetailModal(Map order) {
@@ -197,10 +216,12 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
               children: [
                 Text(
                   'Detail Pesanan ${order['orderId']}',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: const Color(0xFFE0F2FE),
                     borderRadius: BorderRadius.circular(12),
@@ -219,19 +240,28 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
             const SizedBox(height: 12),
             ...items.map((item) => ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.water_drop, color: Color(0xFF0057D9)),
-                  title: Text(item['name'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: Text('${item['qty']} • ${item['desc']}', style: const TextStyle(fontSize: 12)),
-                  trailing: Text(item['price'], style: const TextStyle(fontWeight: FontWeight.bold)),
+                  leading:
+                      const Icon(Icons.water_drop, color: Color(0xFF0057D9)),
+                  title: Text(item['name'],
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13.5)),
+                  subtitle: Text('${item['qty']} • ${item['desc']}',
+                      style: const TextStyle(fontSize: 12)),
+                  trailing: Text(item['price'],
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                 )),
             const Divider(),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Total Pembayaran', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text('Total Pembayaran',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
                 Text(
                   order['totalPrice'],
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF0057D9)),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: Color(0xFF0057D9)),
                 ),
               ],
             ),
@@ -243,19 +273,24 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0057D9),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: () {
                     Navigator.pop(ctx);
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => OrderTrackingScreen(orderId: order['rawId'] as int?),
+                        builder: (_) => OrderTrackingScreen(
+                            orderId: order['rawId'] as int?),
                       ),
                     );
                   },
-                  icon: const Icon(Icons.two_wheeler, color: Colors.white, size: 18),
-                  label: const Text('Lacak Kurir Sekarang', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  icon: const Icon(Icons.two_wheeler,
+                      color: Colors.white, size: 18),
+                  label: const Text('Lacak Kurir Sekarang',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ),
           ],
@@ -299,60 +334,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               children: [
-                Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Image.asset(
-                          'assets/images/kurir_galon.png',
-                          width: 26,
-                          height: 26,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.water_drop,
-                            color: Color(0xFF0057D9),
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Text(
-                        'GalonKu',
-                        style: TextStyle(
-                          color: Color(0xFF0057D9),
-                          fontWeight: FontWeight.w800,
-                          fontSize: 18,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        _userName,
-                        style: const TextStyle(
-                          color: Color(0xFF1F2937),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () => Navigator.pushReplacementNamed(context, '/profile'),
-                        child: const CircleAvatar(
-                          radius: 15,
-                          backgroundColor: Color(0xFFDBEAFE),
-                          child: Icon(
-                            Icons.person,
-                            size: 18,
-                            color: Color(0xFF0057D9),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const GalonKuHeader(),
                 Container(
                   width: double.infinity,
                   color: const Color(0xFFFAFBFF),
@@ -405,7 +387,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Row(
                     children: [
                       const Icon(
@@ -447,7 +430,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                               ),
                             )
                           : ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 4, 16, 20),
                               itemCount: filteredOrders.length,
                               separatorBuilder: (context, index) =>
                                   const SizedBox(height: 14),
@@ -456,56 +440,12 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                               },
                             ),
                 ),
-                Container(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
-                  ),
-                  child: BottomNavigationBar(
-                    currentIndex: _selectedNavIndex,
-                    onTap: (index) {
-                      setState(() => _selectedNavIndex = index);
-                      const routes = ['/dashboard', '/products', '/history', '/profile'];
-                      if (index != 2) {
-                        Navigator.pushReplacementNamed(context, routes[index]);
-                      }
-                    },
-                    type: BottomNavigationBarType.fixed,
-                    backgroundColor: Colors.white,
-                    selectedItemColor: const Color(0xFF0057D9),
-                    unselectedItemColor: const Color(0xFF6B7280),
-                    selectedFontSize: 11,
-                    unselectedFontSize: 11,
-                    elevation: 0,
-                    items: const [
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.water_drop_outlined),
-                        activeIcon: Icon(Icons.water_drop),
-                        label: 'Beranda',
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.storefront_outlined),
-                        activeIcon: Icon(Icons.storefront),
-                        label: 'Produk',
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.receipt_long_outlined),
-                        activeIcon: Icon(Icons.receipt_long),
-                        label: 'Riwayat',
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.person_outline),
-                        activeIcon: Icon(Icons.person),
-                        label: 'Profil',
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
         ),
       ),
+      bottomNavigationBar: const GalonKuFooter(currentIndex: 2),
     );
   }
 
@@ -569,7 +509,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                   ],
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: isOngoing
                         ? const Color(0xFFE0F2FE)
@@ -616,7 +557,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                 children: List.generate(items.length, (idx) {
                   final item = items[idx];
                   return Padding(
-                    padding: EdgeInsets.only(bottom: idx == items.length - 1 ? 0 : 12),
+                    padding: EdgeInsets.only(
+                        bottom: idx == items.length - 1 ? 0 : 12),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -771,7 +713,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => OrderTrackingScreen(orderId: order['rawId'] as int?),
+                              builder: (_) => OrderTrackingScreen(
+                                  orderId: order['rawId'] as int?),
                             ),
                           );
                         },
@@ -827,18 +770,18 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                     ],
                   ),
                   SizedBox(
-                    height: 38,
+                    height: 40,
                     child: ElevatedButton.icon(
                       onPressed: () => _reorderItems(order),
                       icon: const Icon(
                         Icons.refresh_rounded,
-                        size: 16,
+                        size: 17,
                         color: Colors.white,
                       ),
                       label: const Text(
                         'Pesan Lagi',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
                         ),
@@ -848,7 +791,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                     ),
